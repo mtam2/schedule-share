@@ -342,6 +342,7 @@ function startApp() {
   const archiveJob = byId("archive-job");
   const newJob = byId("new-job");
   const shiftDraft = shiftFields("shift");
+  const addShiftDialog = byId("add-shift-dialog");
   const batchDraft = shiftFields("batch");
   const editDraft = shiftFields("edit-shift");
   const startBatch = byId("start-batch");
@@ -444,10 +445,10 @@ function startApp() {
       readingBackup = false;
     }
     if (backupFile.files[0] !== file) return;
-    const activeEditor = editor.open ? editor : shiftEditor.open ? shiftEditor : null;
+    const activeEditor = [editor, shiftEditor, addShiftDialog].find(dialog => dialog.open);
     if (activeEditor) {
-      const editorName = activeEditor === editor ? "job" : "shift";
-      const message = `Close the ${editorName} editor, then review the backup again. The current schedule wasn't changed.`;
+      const editorName = activeEditor === editor ? "job editor" : activeEditor === shiftEditor ? "shift editor" : "Add shift dialog";
+      const message = `Close the ${editorName}, then review the backup again. The current schedule wasn't changed.`;
       // The backup panel is inert while the editor is open.
       activeEditor.querySelector(".restore-retry").textContent = message;
       showBackupError(message);
@@ -628,6 +629,7 @@ function startApp() {
       const button = element("button", "day");
       button.type = "button";
       button.dataset.date = date;
+      if (!batch) button.setAttribute("aria-haspopup", "dialog");
       const pressed = batch ? batch.dates.has(date) : date === selectedDate;
       button.setAttribute("aria-pressed", String(pressed));
       if (batch) button.tabIndex = date === viewDate ? 0 : -1;
@@ -727,6 +729,7 @@ function startApp() {
 
     const options = activeJobOptions(schedule.jobs);
     byId("no-active-jobs").hidden = options.length > 0;
+    byId("save-shift").hidden = options.length === 0;
     byId("batch-no-active-jobs").hidden = options.length > 0;
     for (const draft of [shiftDraft, batchDraft]) {
       const previousId = draft.job.value;
@@ -746,6 +749,13 @@ function startApp() {
       setFormError(shiftDraft.error);
     }
     renderSchedule(focusDay);
+  }
+
+  function openAddShift() {
+    byId("new-shift-date").textContent = formatDay(selectedDate);
+    fillShiftDefaults(shiftDraft);
+    addShiftDialog.querySelector(".restore-retry").textContent = "";
+    addShiftDialog.showModal();
   }
 
   function openShiftEditor(shift) {
@@ -829,9 +839,10 @@ function startApp() {
       viewTabs[next].focus();
     });
   });
-  for (const link of byId("calendar-view").querySelectorAll('a[href="#jobs"]')) {
+  for (const link of document.querySelectorAll('a[href="#jobs"]')) {
     link.addEventListener("click", event => {
       event.preventDefault();
+      if (addShiftDialog.open) addShiftDialog.close();
       showView(jobsTab);
       newJob.focus();
     });
@@ -867,6 +878,7 @@ function startApp() {
     const { date } = day.dataset;
     if (batch && !batch.dates.delete(date)) batch.dates.add(date);
     selectDay(date, true);
+    if (!batch) openAddShift();
   });
   calendar.addEventListener("keydown", event => {
     if (!batch || !event.target.matches("button[data-date]")) return;
@@ -957,6 +969,11 @@ function startApp() {
     draft.job.addEventListener("change", () => fillShiftDefaults(draft));
   }
 
+  byId("cancel-add-shift").addEventListener("click", () => addShiftDialog.close());
+  addShiftDialog.addEventListener("close", () => {
+    if (addShiftDialog.open || byId("calendar-view").hidden) return;
+    calendar.querySelector('[aria-pressed="true"]')?.focus();
+  });
   shiftDraft.form.addEventListener("submit", event => {
     event.preventDefault();
     shiftFeedback.textContent = "";
@@ -965,11 +982,13 @@ function startApp() {
     const dates = [selectedDate];
     if (!checkShiftDates(shiftDraft, dates, fields.endsNextDay)) return;
     const result = addShifts(schedule.shifts, dates, fields, newId);
-    if (result.added) {
-      persist();
-      renderSchedule();
-      fillShiftDefaults(shiftDraft);
+    if (!result.added) {
+      setFormError(shiftDraft.error, "An identical shift already exists. No shift was added.", shiftDraft.start);
+      return;
     }
+    persist();
+    renderSchedule();
+    addShiftDialog.close();
     const job = schedule.jobs.find(job => job.id === fields.jobId);
     addedShiftFeedback(result, `Shift added for ${job.name} on ${formatDay(selectedDate)}.`);
   });

@@ -78,26 +78,6 @@
           <p id="empty-agenda" class="muted">No shifts scheduled.</p>
           <ul id="agenda-shifts" class="item-list"></ul>
           <p id="shift-feedback" class="shift-feedback" role="status" tabindex="-1"></p>
-
-          <h3 id="shift-heading">Add shift</h3>
-          <p id="no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add a shift.</p>
-          <form id="shift-form" aria-labelledby="shift-heading" novalidate hidden>
-            <label for="shift-job">Job</label>
-            <select id="shift-job" required></select>
-            <div class="time-fields">
-              <div>
-                <label for="shift-start">Start time</label>
-                <input id="shift-start" type="time" required>
-              </div>
-              <div>
-                <label for="shift-end">End time</label>
-                <input id="shift-end" type="time" required>
-              </div>
-            </div>
-            <label class="checkbox"><input id="shift-ends-next-day" type="checkbox"> Ends next day</label>
-            <p id="shift-error" class="error" role="alert" hidden></p>
-            <button class="primary" type="submit">Add shift</button>
-          </form>
         </section>
       </div>
     </div>
@@ -199,6 +179,33 @@
       </div>
       <p class="muted restore-retry" role="status"></p>
     </form>
+  </dialog>
+
+  <dialog id="add-shift-dialog" aria-labelledby="shift-heading" aria-describedby="new-shift-date">
+    <h2 id="shift-heading">Add shift</h2>
+    <p id="new-shift-date" class="muted"></p>
+    <p id="no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add a shift.</p>
+    <form id="shift-form" aria-labelledby="shift-heading" novalidate hidden>
+      <label for="shift-job">Job</label>
+      <select id="shift-job" required autofocus></select>
+      <div class="time-fields">
+        <div>
+          <label for="shift-start">Start time</label>
+          <input id="shift-start" type="time" required>
+        </div>
+        <div>
+          <label for="shift-end">End time</label>
+          <input id="shift-end" type="time" required>
+        </div>
+      </div>
+      <label class="checkbox"><input id="shift-ends-next-day" type="checkbox"> Ends next day</label>
+      <p id="shift-error" class="error" role="alert" hidden></p>
+    </form>
+    <div class="actions editor-actions">
+      <button id="cancel-add-shift" type="button">Cancel</button>
+      <button id="save-shift" class="primary" type="submit" form="shift-form" hidden>Add shift</button>
+    </div>
+    <p class="muted restore-retry" role="status"></p>
   </dialog>
 
   <dialog id="shift-editor" aria-labelledby="shift-editor-heading">

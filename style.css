@@ -239,8 +239,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 .calendar-key .job-marker { flex: none; min-width: 1.4rem; }
 
-.agenda h2, .agenda h3, .section-header { margin-bottom: .5rem; }
-.agenda h3 { margin-top: 1rem; }
+.agenda h2, .section-header { margin-bottom: .5rem; }
+#no-active-jobs { margin-top: .75rem; }
 .item-list { padding: 0; margin: 0; list-style: none; }
 .item-list li {
   display: flex;
@@ -285,7 +285,7 @@ input[type="time"] { padding-inline: .4rem; }
 .time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .checkbox { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem; cursor: pointer; }
 .checkbox input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--primary); }
-#shift-form button, #save-batch { margin-top: .5rem; }
+#save-batch { margin-top: .5rem; }
 
 .warning, .error {
   padding: .55rem .75rem;
