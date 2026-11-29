@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Schedule Share</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div>
+      <h1>Schedule Share</h1>
+      <p>Your scheduled shifts</p>
+    </div>
+    <nav class="actions" aria-label="Views">
+      <button id="show-calendar" type="button" aria-current="page" aria-controls="calendar-view">Calendar</button>
+      <button id="show-reports" type="button" aria-controls="reports-view">Reports</button>
+      <a id="manage-jobs" class="button" href="#jobs">Manage jobs</a>
+    </nav>
+  </header>
+
+  <main>
+    <p id="storage-warning" class="warning" role="alert" hidden></p>
+    <div id="calendar-view">
+      <div class="schedule">
+        <section class="panel calendar" aria-labelledby="month-heading">
+          <div id="batch-selection" hidden>
+            <div class="section-header">
+              <h3 id="batch-heading">Add shifts on multiple dates</h3>
+              <button id="cancel-batch" type="button">Cancel</button>
+            </div>
+            <p id="batch-no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add shifts.</p>
+            <form id="batch-form" aria-labelledby="batch-heading" novalidate>
+              <label for="batch-job">Job</label>
+              <select id="batch-job" required></select>
+              <div class="time-fields">
+                <div>
+                  <label for="batch-start">Start time</label>
+                  <input id="batch-start" type="time" required>
+                </div>
+                <div>
+                  <label for="batch-end">End time</label>
+                  <input id="batch-end" type="time" required>
+                </div>
+              </div>
+              <label class="checkbox"><input id="batch-ends-next-day" type="checkbox"> Ends next day</label>
+              <p id="batch-error" class="error" role="alert" hidden></p>
+            </form>
+            <p id="batch-help" class="muted">Select dates below. Changing months keeps your selection. With a keyboard, use the arrow keys to move and Space or Enter to select or deselect.</p>
+            <p id="batch-count" role="status"></p>
+          </div>
+          <div class="calendar-header">
+            <h2 id="month-heading" aria-live="polite"></h2>
+            <div class="actions">
+              <button id="previous-month" type="button" aria-label="Previous month">&#8249;</button>
+              <button id="today" type="button">Today</button>
+              <button id="next-month" type="button" aria-label="Next month">&#8250;</button>
+            </div>
+          </div>
+          <button id="start-batch" class="primary" type="button" hidden>Add shifts</button>
+          <div class="weekdays" aria-hidden="true">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          </div>
+          <div id="calendar-days" class="calendar-days" role="group" aria-label="Calendar dates"></div>
+          <div id="calendar-key" class="calendar-key" hidden>
+            <h3>Job key</h3>
+            <ul role="list"></ul>
+          </div>
+          <section id="batch-review" class="batch-review" aria-labelledby="batch-review-heading" hidden>
+            <h3 id="batch-review-heading">Review selected dates</h3>
+            <p id="batch-empty" class="muted">No dates selected yet.</p>
+            <ul id="batch-dates" role="list"></ul>
+            <button id="save-batch" class="primary" type="submit" form="batch-form" disabled>Save shifts</button>
+          </section>
+        </section>
+
+        <section id="agenda" class="panel agenda" aria-labelledby="agenda-heading">
+          <h2 id="agenda-heading" aria-live="polite" tabindex="-1"></h2>
+          <p id="empty-agenda" class="muted">No shifts scheduled.</p>
+          <ul id="agenda-shifts" class="item-list"></ul>
+          <p id="shift-feedback" class="shift-feedback" role="status" tabindex="-1"></p>
+
+          <h3 id="shift-heading">Add shift</h3>
+          <p id="no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add a shift.</p>
+          <form id="shift-form" aria-labelledby="shift-heading" novalidate hidden>
+            <label for="shift-job">Job</label>
+            <select id="shift-job" required></select>
+            <div class="time-fields">
+              <div>
+                <label for="shift-start">Start time</label>
+                <input id="shift-start" type="time" required>
+              </div>
+              <div>
+                <label for="shift-end">End time</label>
+                <input id="shift-end" type="time" required>
+              </div>
+            </div>
+            <label class="checkbox"><input id="shift-ends-next-day" type="checkbox"> Ends next day</label>
+            <p id="shift-error" class="error" role="alert" hidden></p>
+            <button class="primary" type="submit">Add shift</button>
+          </form>
+        </section>
+      </div>
+
+      <section id="jobs" class="panel jobs" aria-labelledby="jobs-heading" tabindex="-1">
+        <div class="section-header">
+          <h2 id="jobs-heading">Jobs</h2>
+          <button id="new-job" class="primary" type="button">New job</button>
+        </div>
+        <p id="empty-jobs" class="muted">No jobs yet.</p>
+        <ul id="job-list" class="item-list"></ul>
+      </section>
+    </div>
+
+    <section id="reports-view" class="panel reports" aria-labelledby="reports-heading" hidden>
+      <h2 id="reports-heading">Reports</h2>
+      <form id="report-period" novalidate>
+        <fieldset>
+          <legend>Report period</legend>
+          <div class="actions report-period-options">
+            <label><input type="radio" name="period" value="week" checked> This week</label>
+            <label><input type="radio" name="period" value="month"> This month</label>
+            <label><input type="radio" name="period" value="custom"> Custom range</label>
+          </div>
+        </fieldset>
+        <fieldset id="report-custom-dates" aria-describedby="report-date-help" hidden>
+          <legend>Custom dates</legend>
+          <p id="report-date-help" class="muted">Both dates are included. Apply the range to see scheduled hours.</p>
+          <div class="report-date-fields">
+            <div>
+              <label for="report-start">Start date</label>
+              <input id="report-start" type="date" min="0001-01-01" max="9999-12-31" required>
+            </div>
+            <div>
+              <label for="report-end">End date</label>
+              <input id="report-end" type="date" min="0001-01-01" max="9999-12-31" required>
+            </div>
+          </div>
+          <p id="report-error" class="error" role="alert" hidden></p>
+          <button class="primary" type="submit">Apply range</button>
+        </fieldset>
+      </form>
+
+      <section id="report-results" aria-labelledby="report-results-heading" hidden>
+        <h3 id="report-results-heading">Scheduled hours</h3>
+        <p id="report-dates" class="muted"></p>
+        <label for="report-job">Filter by job</label>
+        <select id="report-job"></select>
+        <ul id="report-job-totals" class="item-list" role="list"></ul>
+        <div class="report-summary" role="status">
+          <p id="report-empty" class="muted" hidden>No shifts match this report.</p>
+          <p id="report-total"></p>
+        </div>
+      </section>
+    </section>
+    <section class="panel backups" aria-labelledby="backups-heading">
+      <h2 id="backups-heading">Backup and restore</h2>
+      <p class="storage-note">Saved schedules belong to this browser and app address or file location. Backup files contain private schedule data and are never uploaded by the app.</p>
+      <button id="download-backup" type="button">Download JSON backup</button>
+      <label for="backup-file">JSON backup file to restore</label>
+      <input id="backup-file" type="file" accept=".json,application/json">
+      <div class="actions">
+        <button id="review-restore" type="button" hidden>Review saved restore</button>
+        <button id="session-restore" type="button" hidden>Review session-only restore</button>
+      </div>
+      <p id="backup-error" class="error" role="alert" hidden></p>
+      <p id="backup-status" role="status"></p>
+    </section>
+    <p id="announcement" class="visually-hidden" role="status"></p>
+  </main>
+
+  <dialog id="job-editor" aria-labelledby="job-editor-heading">
+    <form id="job-form" novalidate>
+      <h2 id="job-editor-heading">New job</h2>
+      <label for="job-name">Job name</label>
+      <input id="job-name" type="text" maxlength="60" required autofocus>
+      <label for="job-color">Color</label>
+      <div class="color-field">
+        <span id="job-color-preview" class="color-preview" aria-hidden="true"></span>
+        <select id="job-color"></select>
+      </div>
+      <fieldset>
+        <legend>Default times (optional)</legend>
+        <p class="muted" id="default-times-hint">Set both times for same-day shifts, or leave both blank.</p>
+        <div class="time-fields">
+          <div>
+            <label for="default-start">Default start time</label>
+            <input id="default-start" type="time" aria-describedby="default-times-hint">
+          </div>
+          <div>
+            <label for="default-end">Default end time</label>
+            <input id="default-end" type="time" aria-describedby="default-times-hint">
+          </div>
+        </div>
+      </fieldset>
+      <p id="job-error" class="error" role="alert" hidden></p>
+      <div class="actions editor-actions">
+        <button id="archive-job" type="button" hidden>Archive job</button>
+        <button id="cancel-job" type="button">Cancel</button>
+        <button class="primary" type="submit">Save job</button>
+      </div>
+      <p class="muted restore-retry" role="status"></p>
+    </form>
+  </dialog>
+
+  <dialog id="shift-editor" aria-labelledby="shift-editor-heading">
+    <form id="edit-shift-form" novalidate>
+      <h2 id="shift-editor-heading">Edit shift</h2>
+      <label for="edit-shift-date">Start date</label>
+      <input id="edit-shift-date" type="date" min="0001-01-01" max="9999-12-31" required autofocus>
+      <label for="edit-shift-job">Job</label>
+      <select id="edit-shift-job" required></select>
+      <div class="time-fields">
+        <div>
+          <label for="edit-shift-start">Start time</label>
+          <input id="edit-shift-start" type="time" required>
+        </div>
+        <div>
+          <label for="edit-shift-end">End time</label>
+          <input id="edit-shift-end" type="time" required>
+        </div>
+      </div>
+      <label class="checkbox"><input id="edit-shift-ends-next-day" type="checkbox"> Ends next day</label>
+      <p id="edit-shift-error" class="error" role="alert" hidden></p>
+      <div class="actions editor-actions">
+        <button id="delete-shift" type="button">Delete shift</button>
+        <button id="cancel-edit-shift" type="button">Cancel</button>
+        <button class="primary" type="submit">Save shift</button>
+      </div>
+      <p class="muted restore-retry" role="status"></p>
+    </form>
+  </dialog>
+
+  <dialog id="restore-dialog" aria-labelledby="restore-heading" aria-describedby="restore-summary restore-impact">
+    <h2 id="restore-heading"></h2>
+    <p id="restore-summary"></p>
+    <p id="restore-impact"></p>
+    <div class="actions editor-actions">
+      <button id="cancel-restore" type="button" autofocus>Cancel</button>
+      <button id="confirm-restore" class="primary" type="button"></button>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

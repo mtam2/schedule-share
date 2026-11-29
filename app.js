@@ -1,0 +1,992 @@
+"use strict";
+
+const STORAGE_KEY = "schedule-share";
+const SCHEMA_VERSION = 1;
+const JOB_COLORS = {
+  "#17498b": "Blue",
+  "#12613c": "Green",
+  "#63398d": "Purple",
+  "#9c2a43": "Rose",
+  "#8a4214": "Orange",
+  "#126170": "Teal",
+};
+
+function dateKey(year, month, day) {
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function localDateKey(date) {
+  return dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+// UTC is only used to do calendar math and formatting, never to interpret shift times.
+function calendarDate(year, month, day) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
+function dateFromKey(key) {
+  return calendarDate(...key.split("-").map(Number));
+}
+
+function isDateKey(key) {
+  if (typeof key !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(key)) return false;
+  const date = dateFromKey(key);
+  const year = date.getUTCFullYear();
+  return year >= 1 && dateKey(year, date.getUTCMonth() + 1, date.getUTCDate()) === key;
+}
+
+function adjacentMonth(month, offset) {
+  const [year, number] = month.split("-").map(Number);
+  const date = calendarDate(year, number + offset, 1);
+  const newYear = date.getUTCFullYear();
+  if (newYear < 1 || newYear > 9999) return month;
+  return dateKey(newYear, date.getUTCMonth() + 1, 1).slice(0, 7);
+}
+
+function monthDays(month) {
+  const [year, number] = month.split("-").map(Number);
+  const leadingDays = (calendarDate(year, number, 1).getUTCDay() + 6) % 7;
+  const length = calendarDate(year, number + 1, 0).getUTCDate();
+  const dates = Array.from({ length }, (_, index) => dateKey(year, number, index + 1));
+  return { leadingDays, dates };
+}
+
+function timeMinutes(time) {
+  if (typeof time !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+}
+
+function shiftTimeIssue(startTime, endTime, endsNextDay) {
+  const start = timeMinutes(startTime);
+  const end = timeMinutes(endTime);
+  if (start === null) return { field: "start", message: "Enter a valid start time." };
+  if (end === null) return { field: "end", message: "Enter a valid end time." };
+  if (typeof endsNextDay !== "boolean") return { field: "endsNextDay", message: "Specify whether this shift ends next day." };
+  if (endsNextDay && end >= start) return { field: "end", message: "For a next-day ending, end time must be earlier than start time." };
+  if (!endsNextDay && end <= start) return { field: "end", message: "End time must be later than start time on the same day." };
+  return null;
+}
+
+function sameDayTimeIssue(startTime, endTime) {
+  return shiftTimeIssue(startTime, endTime, false);
+}
+
+function offsetDate(date, days) {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = calendarDate(year, month, day + days);
+  const nextYear = next.getUTCFullYear();
+  if (nextYear < 1 || nextYear > 9999) return null;
+  return dateKey(nextYear, next.getUTCMonth() + 1, next.getUTCDate());
+}
+
+function shiftDateIssue(startDate, endsNextDay) {
+  if (!isDateKey(startDate)) return "Enter a valid start date.";
+  if (endsNextDay && !offsetDate(startDate, 1)) return "A shift starting on December 31, 9999 cannot end next day.";
+  return null;
+}
+
+function shiftDayParts(shift) {
+  const end = timeMinutes(shift.endTime);
+  const parts = [{ date: shift.startDate, start: timeMinutes(shift.startTime), end: shift.endsNextDay ? 1440 : end }];
+  // Validated overnight shifts have a following date, but a midnight ending has no minutes on it.
+  if (shift.endsNextDay && end > 0) parts.push({ date: offsetDate(shift.startDate, 1), start: 0, end });
+  return parts;
+}
+
+function reportWeek(today) {
+  const daysSinceMonday = (dateFromKey(today).getUTCDay() + 6) % 7;
+  return {
+    startDate: offsetDate(today, -daysSinceMonday),
+    endDate: offsetDate(today, 6 - daysSinceMonday) ?? "9999-12-31",
+  };
+}
+
+function reportMonth(today) {
+  const { dates } = monthDays(today.slice(0, 7));
+  return { startDate: dates[0], endDate: dates.at(-1) };
+}
+
+function reportRangeIssue(startDate, endDate) {
+  for (const [field, date] of [["start", startDate], ["end", endDate]]) {
+    if (date === "") return { field, message: field === "start" ? "Enter a start date." : "Enter an end date." };
+    if (!isDateKey(date)) return { field, message: `Enter a valid ${field} date.` };
+  }
+  if (endDate < startDate) return { field: "end", message: "End date must be on or after the start date." };
+  return null;
+}
+
+function reportJobEntries({ jobs, shifts }, { startDate, endDate }) {
+  const minutesByJob = new Map();
+  for (const shift of shifts) {
+    for (const part of shiftDayParts(shift)) {
+      if (part.date < startDate || part.date > endDate) continue;
+      minutesByJob.set(shift.jobId, (minutesByJob.get(shift.jobId) ?? 0) + part.end - part.start);
+    }
+  }
+  return Array.from(calendarJobsById(jobs).values(), entry => ({
+    ...entry, minutes: minutesByJob.get(entry.job.id) ?? 0,
+  })).filter(({ job, minutes }) => !job.archived || minutes > 0);
+}
+
+function reportTotals(jobs, jobId = "") {
+  const rows = jobs.filter(({ job, minutes }) => minutes > 0 && (!jobId || job.id === jobId));
+  return { rows, totalMinutes: rows.reduce((total, row) => total + row.minutes, 0) };
+}
+
+function formatScheduledMinutes(total) {
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return `${hours} ${hours === 1 ? "hour" : "hours"} ${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+}
+
+function agendaEntries(shifts, date) {
+  const previousDate = offsetDate(date, -1);
+  const entries = [];
+  for (const shift of shifts) {
+    if (shift.startDate !== date && shift.startDate !== previousDate) continue;
+    const part = shiftDayParts(shift).find(part => part.date === date);
+    if (part) entries.push({ shift, part, continued: shift.startDate !== date });
+  }
+  return entries.sort((a, b) => a.part.start - b.part.start || a.part.end - b.part.end);
+}
+
+function shiftConflict(shifts, candidate) {
+  const parts = shiftDayParts(candidate);
+  let overlap = false;
+  for (const shift of shifts) {
+    if (shift.id === candidate.id) continue;
+    if (shift.startDate === candidate.startDate && shift.startTime === candidate.startTime &&
+        shift.endTime === candidate.endTime && shift.endsNextDay === candidate.endsNextDay &&
+        shift.jobId === candidate.jobId) return "duplicate";
+    if (!overlap) {
+      overlap = shiftDayParts(shift).some(a => parts.some(b => a.date === b.date && a.start < b.end && b.start < a.end));
+    }
+  }
+  return overlap ? "overlap" : null;
+}
+
+function addShifts(shifts, dates, fields, makeId) {
+  let added = 0;
+  let duplicates = 0;
+  let overlaps = 0;
+  for (const startDate of dates) {
+    const candidate = { ...fields, startDate };
+    const conflict = shiftConflict(shifts, candidate);
+    if (conflict === "duplicate") {
+      duplicates++;
+      continue;
+    }
+    shifts.push({ ...candidate, id: makeId() });
+    added++;
+    if (conflict === "overlap") overlaps++;
+  }
+  return { added, duplicates, overlaps };
+}
+
+function editShift(shifts, candidate) {
+  const index = shifts.findIndex(shift => shift.id === candidate.id);
+  const conflict = shiftConflict(shifts, candidate);
+  if (conflict !== "duplicate") shifts[index] = candidate;
+  return conflict;
+}
+
+function shouldRefreshShiftDraft(previousTimes, nextTimes, touched) {
+  return !touched && (previousTimes?.startTime !== nextTimes?.startTime || previousTimes?.endTime !== nextTimes?.endTime);
+}
+
+function activeJobNameTaken(jobs, name, editingJobId) {
+  const matchingName = name.trim().toLowerCase();
+  return jobs.some(job => !job.archived && job.id !== editingJobId && job.name.trim().toLowerCase() === matchingName);
+}
+
+function resolveJobName(jobs, job, initialName, submittedName) {
+  const name = submittedName.trim();
+  if (!name || name.length > 60) return { issue: "Enter a job name of 1–60 characters." };
+  if (job && name === initialName.trim()) return { name: job.name };
+  if (!job?.archived && activeJobNameTaken(jobs, name, job?.id)) {
+    return { issue: "An active job already uses that name. Choose a different name." };
+  }
+  return { name };
+}
+
+function calendarJobsById(jobs) {
+  // Jobs are only appended or archived; saved order gives each job a stable number.
+  return new Map(jobs.map((job, index) => [job.id, { job, number: String(index + 1) }]));
+}
+
+function numberedJobLabel({ job, number }) {
+  return `${number} — ${job.name.trim()}${job.archived ? " (archived)" : ""}`;
+}
+
+function activeJobOptions(jobs, retainedJobId) {
+  return Array.from(calendarJobsById(jobs).values())
+    .filter(({ job }) => !job.archived || job.id === retainedJobId)
+    .map(entry => ({ label: numberedJobLabel(entry), value: entry.job.id }));
+}
+
+function jobListEntries(jobs) {
+  return Array.from(calendarJobsById(jobs).values(), entry => {
+    const label = numberedJobLabel(entry);
+    return { job: entry.job, label, editLabel: `Edit job: ${label}` };
+  });
+}
+
+function shiftTimeLabel(shift) {
+  return `${shift.startTime}–${shift.endTime}${shift.endsNextDay ? " (ends next day)" : ""}`;
+}
+
+function emptySchedule() {
+  return { version: SCHEMA_VERSION, jobs: [], shifts: [] };
+}
+
+function scheduleIssue(schedule) {
+  if (schedule?.version !== SCHEMA_VERSION) return "The backup version is missing or unsupported.";
+  if (!Array.isArray(schedule.jobs) || !Array.isArray(schedule.shifts)) return "The backup must contain job and shift lists.";
+  const jobIds = new Set();
+  for (const [index, job] of schedule.jobs.entries()) {
+    const label = `Job ${index + 1}`;
+    if (!job || typeof job.id !== "string" || !job.id) return `${label} is missing a valid ID.`;
+    if (jobIds.has(job.id)) return `${label} has a duplicate job ID.`;
+    if (typeof job.name !== "string" || !job.name.trim() || job.name.length > 60) return `${label} has an invalid name.`;
+    if (typeof job.color !== "string" || !Object.hasOwn(JOB_COLORS, job.color)) return `${label} has an invalid color.`;
+    if (typeof job.archived !== "boolean") return `${label} must specify whether it is archived.`;
+    if (job.defaultTimes !== null && (!job.defaultTimes ||
+        sameDayTimeIssue(job.defaultTimes.startTime, job.defaultTimes.endTime))) return `${label} has invalid default times.`;
+    jobIds.add(job.id);
+  }
+  const shiftIds = new Set();
+  for (const [index, shift] of schedule.shifts.entries()) {
+    const label = `Shift ${index + 1}`;
+    if (!shift || typeof shift.id !== "string" || !shift.id) return `${label} is missing a valid ID.`;
+    if (shiftIds.has(shift.id)) return `${label} has a duplicate shift ID.`;
+    if (!jobIds.has(shift.jobId)) return `${label} refers to a missing job.`;
+    const issue = shiftDateIssue(shift.startDate, shift.endsNextDay) ||
+      shiftTimeIssue(shift.startTime, shift.endTime, shift.endsNextDay)?.message;
+    if (issue) return `${label}: ${issue}`;
+    shiftIds.add(shift.id);
+  }
+  return null;
+}
+
+function parseScheduleBackup(raw) {
+  let schedule;
+  try {
+    schedule = JSON.parse(raw);
+  } catch {
+    return { issue: "The file isn't valid JSON." };
+  }
+  const issue = scheduleIssue(schedule);
+  return issue ? { issue } : { schedule };
+}
+
+function formatScheduleBackup(schedule) {
+  return JSON.stringify(schedule, null, 2) + "\n";
+}
+
+function loadSchedule(openStorage) {
+  try {
+    const storage = openStorage();
+    const raw = storage.getItem(STORAGE_KEY);
+    if (raw === null) return { schedule: emptySchedule(), storage };
+    const { schedule } = parseScheduleBackup(raw);
+    if (schedule) return { schedule, storage };
+  } catch {
+    // If reads fail, don't risk overwriting a schedule we couldn't load.
+  }
+  return { schedule: emptySchedule(), storage: null };
+}
+
+function saveSchedule(storage, schedule) {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(schedule));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function newId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), part => part.toString(16).padStart(8, "0")).join("");
+}
+
+function startApp() {
+  const byId = id => document.getElementById(id);
+  let { schedule, storage } = loadSchedule(() => window.localStorage);
+  const warning = byId("storage-warning");
+  const backupFile = byId("backup-file");
+  const backupError = byId("backup-error");
+  const backupStatus = byId("backup-status");
+  const reviewRestore = byId("review-restore");
+  const sessionRestore = byId("session-restore");
+  const restoreDialog = byId("restore-dialog");
+  const confirmRestore = byId("confirm-restore");
+  const calendar = byId("calendar-days");
+  const calendarKey = byId("calendar-key");
+  const agenda = byId("agenda-shifts");
+  const jobList = byId("job-list");
+  const editor = byId("job-editor");
+  const jobName = byId("job-name");
+  const jobColor = byId("job-color");
+  const defaultStart = byId("default-start");
+  const defaultEnd = byId("default-end");
+  const jobError = byId("job-error");
+  const archiveJob = byId("archive-job");
+  const newJob = byId("new-job");
+  const shiftDraft = shiftFields("shift");
+  const batchDraft = shiftFields("batch");
+  const editDraft = shiftFields("edit-shift");
+  const startBatch = byId("start-batch");
+  const shiftEditor = byId("shift-editor");
+  const editShiftDate = byId("edit-shift-date");
+  const shiftFeedback = byId("shift-feedback");
+  const calendarViewButton = byId("show-calendar");
+  const reportsViewButton = byId("show-reports");
+  const reportPeriod = byId("report-period");
+  const customDates = byId("report-custom-dates");
+  const reportStart = byId("report-start");
+  const reportEnd = byId("report-end");
+  const reportError = byId("report-error");
+  const reportResults = byId("report-results");
+  const reportJob = byId("report-job");
+  const monthFormat = new Intl.DateTimeFormat("en", { month: "long", year: "numeric", timeZone: "UTC" });
+  const dayFormat = new Intl.DateTimeFormat("en", { dateStyle: "full", timeZone: "UTC" });
+  const reviewDateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
+  const editButtons = new Map();
+  const shiftEditButtons = new Map();
+  let selectedDate = localDateKey(new Date());
+  let editingJobId = null;
+  let initialJobName = "";
+  let editingShiftId = null;
+  let batch = null;
+  let customReportRange = null;
+  let reportEntries = [];
+  let readingBackup = false;
+  let pendingRestore = null;
+
+  function shiftFields(prefix) {
+    return {
+      form: byId(`${prefix}-form`), job: byId(`${prefix}-job`), start: byId(`${prefix}-start`),
+      end: byId(`${prefix}-end`), nextDay: byId(`${prefix}-ends-next-day`), error: byId(`${prefix}-error`),
+      touched: false,
+    };
+  }
+
+  function formatDay(date) {
+    return dayFormat.format(dateFromKey(date));
+  }
+
+  function replaceJobOptions(select, options) {
+    select.replaceChildren(new Option("Choose a job", ""), ...options.map(({ label, value }) => new Option(label, value)));
+  }
+
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text) node.textContent = text;
+    return node;
+  }
+
+  function badge(job, { number, label = job.name } = {}) {
+    const node = element("span", number ? "job-badge job-marker" : "job-badge", number ?? label);
+    node.style.setProperty("--job-color", job.color);
+    return node;
+  }
+
+  function announce(text) {
+    byId("announcement").textContent = text;
+  }
+
+  function renderRestoreOptions(offerSession = !storage) {
+    reviewRestore.hidden = !storage;
+    sessionRestore.hidden = !offerSession;
+  }
+
+  function persist() {
+    if (!storage) return;
+    const saved = saveSchedule(storage, schedule);
+    if (!saved) warning.textContent = "Couldn't save changes. Download a backup before reloading unless a later save succeeds.";
+    warning.hidden = saved;
+    renderRestoreOptions(!saved);
+  }
+
+  function showBackupError(message) {
+    backupStatus.textContent = "";
+    backupError.textContent = message;
+    backupError.hidden = !message;
+  }
+
+  async function reviewBackup(sessionOnly) {
+    if (readingBackup || restoreDialog.open) return;
+    showBackupError("");
+    const file = backupFile.files[0];
+    if (!file) {
+      showBackupError("Choose a JSON backup file to restore.");
+      backupFile.focus();
+      return;
+    }
+    readingBackup = true;
+    let result;
+    try {
+      result = parseScheduleBackup(await file.text());
+    } catch {
+      result = { issue: "Couldn't read the backup file." };
+    } finally {
+      readingBackup = false;
+    }
+    if (backupFile.files[0] !== file) return;
+    const activeEditor = editor.open ? editor : shiftEditor.open ? shiftEditor : null;
+    if (activeEditor) {
+      const editorName = activeEditor === editor ? "job" : "shift";
+      const message = `Close the ${editorName} editor, then review the backup again. The current schedule wasn't changed.`;
+      // The backup panel is inert while the editor is open.
+      activeEditor.querySelector(".restore-retry").textContent = message;
+      showBackupError(message);
+      return;
+    }
+    if (result.issue) {
+      showBackupError(`Restore stopped. ${result.issue} The current schedule wasn't changed.`);
+      return;
+    }
+
+    pendingRestore = { schedule: result.schedule, sessionOnly };
+    const { jobs, shifts } = result.schedule;
+    byId("restore-summary").textContent = `This backup has ${jobs.length} ${jobs.length === 1 ? "job" : "jobs"} and ${shifts.length} ${shifts.length === 1 ? "shift" : "shifts"}.`;
+    byId("restore-heading").textContent = sessionOnly ? "Restore for this session only?" : "Replace your saved schedule?";
+    byId("restore-impact").textContent = sessionOnly
+      ? "This replaces the schedule in this tab only. It won't change saved data and will be lost when you reload or close the tab unless you download a backup."
+      : "This replaces all current jobs and shifts in this browser. Download a backup of the current schedule first if you want to keep it.";
+    confirmRestore.textContent = sessionOnly ? "Restore for this session only" : "Replace saved schedule";
+    restoreDialog.showModal();
+  }
+
+  function restoreBackup() {
+    if (!pendingRestore) return;
+    const { schedule: replacement, sessionOnly } = pendingRestore;
+    pendingRestore = null;
+    if (!sessionOnly && !saveSchedule(storage, replacement)) {
+      renderRestoreOptions(true);
+      restoreDialog.close();
+      showBackupError("Couldn't save the replacement. The current and saved schedules weren't changed. Retry or review a separate session-only restore.");
+      return;
+    }
+
+    schedule = replacement;
+    if (sessionOnly) {
+      // Subsequent edits to a session-only restore must not replace the prior save either.
+      storage = null;
+      warning.textContent = "Session only: This schedule isn't saved. Download a backup before reloading or closing this tab.";
+    }
+    warning.hidden = !sessionOnly;
+    renderRestoreOptions();
+    batch = null;
+    shiftFeedback.textContent = "";
+    shiftDraft.job.value = "";
+    batchDraft.job.value = "";
+    renderJobs();
+    fillShiftDefaults(shiftDraft);
+    fillShiftDefaults(batchDraft);
+    renderSchedule();
+    reportJob.value = "";
+    if (!byId("reports-view").hidden) renderReport();
+
+    backupFile.value = "";
+    restoreDialog.close();
+    backupStatus.textContent = sessionOnly ? "Backup restored for this session only." : "Backup restored and saved.";
+  }
+
+  function downloadBackup() {
+    const url = URL.createObjectURL(new Blob([formatScheduleBackup(schedule)], { type: "application/json" }));
+    const link = element("a");
+    link.href = url;
+    link.download = "schedule-share-backup.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+
+  function setFormError(error, message = "", field) {
+    const previous = error.parentElement.querySelector("[aria-invalid]");
+    previous?.removeAttribute("aria-invalid");
+    previous?.removeAttribute("aria-errormessage");
+    error.textContent = message;
+    error.hidden = !message;
+    if (field) {
+      field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-errormessage", error.id);
+      field.focus();
+    }
+  }
+
+  function renderReportTotals() {
+    const { rows, totalMinutes } = reportTotals(reportEntries, reportJob.value);
+    byId("report-empty").hidden = rows.length > 0;
+    byId("report-total").textContent = `Combined scheduled hours: ${formatScheduledMinutes(totalMinutes)}`;
+    byId("report-job-totals").replaceChildren(...rows.map(entry => {
+      const row = element("li");
+      row.append(badge(entry.job, { label: numberedJobLabel(entry) }), element("span", "", formatScheduledMinutes(entry.minutes)));
+      return row;
+    }));
+  }
+
+  function renderReport() {
+    const period = reportPeriod.elements.period.value;
+    const today = localDateKey(new Date());
+    const range = period === "custom" ? customReportRange : period === "week" ? reportWeek(today) : reportMonth(today);
+    customDates.hidden = period !== "custom";
+    reportResults.hidden = !range;
+    if (!range) return;
+
+    const { startDate, endDate } = range;
+    byId("report-dates").textContent = startDate === endDate ? reviewDateFormat.format(dateFromKey(startDate))
+      : `${reviewDateFormat.format(dateFromKey(startDate))} through ${reviewDateFormat.format(dateFromKey(endDate))}`;
+    reportEntries = reportJobEntries(schedule, range);
+    const selectedJob = reportJob.value;
+    reportJob.replaceChildren(new Option("All jobs", ""), ...reportEntries.map(entry => new Option(numberedJobLabel(entry), entry.job.id)));
+    if (reportEntries.some(({ job }) => job.id === selectedJob)) reportJob.value = selectedJob;
+    renderReportTotals();
+  }
+
+  function showView(reports) {
+    byId("calendar-view").hidden = reports;
+    byId("reports-view").hidden = !reports;
+    byId("manage-jobs").hidden = reports;
+    (reports ? calendarViewButton : reportsViewButton).removeAttribute("aria-current");
+    (reports ? reportsViewButton : calendarViewButton).setAttribute("aria-current", "page");
+    if (reports) renderReport();
+  }
+
+  function checkTimes(error, start, end, endsNextDay = false) {
+    const issue = shiftTimeIssue(start.value, end.value, endsNextDay);
+    if (!issue) return true;
+    setFormError(error, issue.message, issue.field === "start" ? start : end);
+    return false;
+  }
+
+  function readShiftDraft(draft, retainedJobId) {
+    setFormError(draft.error);
+    const job = schedule.jobs.find(job => job.id === draft.job.value && (!job.archived || job.id === retainedJobId));
+    if (!job) {
+      setFormError(draft.error, "Choose a job.", draft.job);
+      return null;
+    }
+    const endsNextDay = draft.nextDay.checked;
+    if (!checkTimes(draft.error, draft.start, draft.end, endsNextDay)) return null;
+    return { jobId: job.id, startTime: draft.start.value, endTime: draft.end.value, endsNextDay };
+  }
+
+  function checkShiftDates(draft, dates, endsNextDay, field = draft.nextDay) {
+    for (const date of dates) {
+      const issue = shiftDateIssue(date, endsNextDay);
+      if (issue) {
+        setFormError(draft.error, issue, field);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function renderSchedule(focusDay = false) {
+    startBatch.hidden = Boolean(batch) || shiftDraft.form.hidden;
+    byId("batch-selection").hidden = !batch;
+    byId("batch-review").hidden = !batch;
+    byId("agenda").hidden = Boolean(batch);
+    if (batch) calendar.setAttribute("aria-describedby", "batch-help");
+    else calendar.removeAttribute("aria-describedby");
+    const viewDate = batch?.focusDate ?? selectedDate;
+    const month = viewDate.slice(0, 7);
+    const today = localDateKey(new Date());
+    const jobsById = calendarJobsById(schedule.jobs);
+    const shiftsByDate = new Map();
+    const monthJobIds = new Set();
+    for (const shift of schedule.shifts) {
+      if (shift.startDate.slice(0, 7) !== month) continue;
+      if (!shiftsByDate.has(shift.startDate)) shiftsByDate.set(shift.startDate, []);
+      shiftsByDate.get(shift.startDate).push(shift);
+      monthJobIds.add(shift.jobId);
+    }
+    for (const shifts of shiftsByDate.values()) {
+      shifts.sort((a, b) => a.startTime.localeCompare(b.startTime) || a.endTime.localeCompare(b.endTime));
+    }
+    const heading = monthFormat.format(dateFromKey(`${month}-01`));
+    if (byId("month-heading").textContent !== heading) byId("month-heading").textContent = heading;
+    const { leadingDays, dates } = monthDays(month);
+    const cells = [];
+    let selectedButton;
+    for (let index = 0; index < leadingDays; index++) cells.push(element("span"));
+    for (const date of dates) {
+      const shifts = shiftsByDate.get(date) ?? [];
+      const button = element("button", "day");
+      button.type = "button";
+      button.dataset.date = date;
+      const pressed = batch ? batch.dates.has(date) : date === selectedDate;
+      button.setAttribute("aria-pressed", String(pressed));
+      if (batch) button.tabIndex = date === viewDate ? 0 : -1;
+      if (date === today) button.setAttribute("aria-current", "date");
+      const dayJobs = shifts.map(shift => jobsById.get(shift.jobId));
+      const names = dayJobs.length ? `: ${dayJobs.map(({ job, number }) => `${number} ${job.name}`).join(", ")}` : "";
+      button.setAttribute("aria-label", formatDay(date) + names);
+      const dayLabel = element("span", "day-label");
+      dayLabel.append(element("span", "day-number", String(Number(date.slice(8)))));
+      if (batch && pressed) {
+        const check = element("span", "day-check", "✓");
+        check.setAttribute("aria-hidden", "true");
+        dayLabel.append(check);
+      }
+      button.append(dayLabel, ...dayJobs.map(({ job, number }) => badge(job, { number })));
+      cells.push(button);
+      if (date === viewDate) selectedButton = button;
+    }
+    calendar.replaceChildren(...cells);
+    if (focusDay) selectedButton.focus({ preventScroll: !batch });
+
+    const keyItems = [];
+    for (const { job, number } of jobsById.values()) {
+      if (!monthJobIds.has(job.id)) continue;
+      const item = element("li");
+      item.append(badge(job, { number }), element("span", "", job.name + (job.archived ? " (archived)" : "")));
+      keyItems.push(item);
+    }
+    calendarKey.querySelector("ul").replaceChildren(...keyItems);
+    calendarKey.hidden = keyItems.length === 0;
+
+    if (batch) {
+      const dates = Array.from(batch.dates).sort();
+      const count = `${dates.length} ${dates.length === 1 ? "shift" : "shifts"}`;
+      if (byId("batch-count").textContent !== `${count} selected.`) byId("batch-count").textContent = `${count} selected.`;
+      byId("batch-empty").hidden = dates.length > 0;
+      byId("batch-dates").replaceChildren(...dates.map(date => element("li", "", reviewDateFormat.format(dateFromKey(date)))));
+      const saveBatch = byId("save-batch");
+      saveBatch.textContent = dates.length ? `Save ${count}` : "Save shifts";
+      saveBatch.disabled = dates.length === 0 || batchDraft.form.hidden;
+      return;
+    }
+
+    const agendaHeading = byId("agenda-heading");
+    const dayLabel = formatDay(selectedDate);
+    if (agendaHeading.textContent !== dayLabel) agendaHeading.textContent = dayLabel;
+    const entries = agendaEntries(schedule.shifts, selectedDate);
+    byId("empty-agenda").hidden = entries.length > 0;
+    shiftEditButtons.clear();
+    agenda.replaceChildren(...entries.map(({ shift, continued }) => {
+      const row = element("li");
+      const entry = jobsById.get(shift.jobId);
+      const label = numberedJobLabel(entry);
+      const time = continued
+        ? `00:00–${shift.endTime} (continued from ${shift.startTime} on ${formatDay(shift.startDate)})`
+        : shiftTimeLabel(shift);
+      const edit = element("button", "", "Edit");
+      edit.type = "button";
+      edit.setAttribute("aria-label", `Edit shift: ${label}, ${time}`);
+      edit.addEventListener("click", () => openShiftEditor(shift));
+      shiftEditButtons.set(shift.id, edit);
+      row.append(badge(entry.job, { label }), element("span", "shift-time", time), edit);
+      return row;
+    }));
+  }
+
+  function fillShiftDefaults(draft) {
+    const job = schedule.jobs.find(job => job.id === draft.job.value);
+    draft.start.value = job?.defaultTimes?.startTime ?? "";
+    draft.end.value = job?.defaultTimes?.endTime ?? "";
+    draft.nextDay.checked = false;
+    draft.touched = false;
+    setFormError(draft.error);
+  }
+
+  function renderJobs() {
+    editButtons.clear();
+    byId("empty-jobs").hidden = schedule.jobs.length > 0;
+    jobList.replaceChildren(...jobListEntries(schedule.jobs).map(({ job, label, editLabel }) => {
+      const row = element("li");
+      const edit = element("button", "", "Edit");
+      edit.type = "button";
+      edit.setAttribute("aria-label", editLabel);
+      edit.addEventListener("click", () => openJobEditor(job));
+      editButtons.set(job.id, edit);
+      row.append(badge(job, { label }), edit);
+      return row;
+    }));
+
+    const options = activeJobOptions(schedule.jobs);
+    byId("no-active-jobs").hidden = options.length > 0;
+    byId("batch-no-active-jobs").hidden = options.length > 0;
+    for (const draft of [shiftDraft, batchDraft]) {
+      const previousId = draft.job.value;
+      draft.form.hidden = options.length === 0;
+      replaceJobOptions(draft.job, options);
+      if (options.some(option => option.value === previousId)) draft.job.value = previousId;
+      else if (options.length === 1) draft.job.value = options[0].value;
+      if (draft.job.value !== previousId) fillShiftDefaults(draft);
+    }
+  }
+
+  function selectDay(date, focusDay = false) {
+    if (batch) batch.focusDate = date;
+    else {
+      selectedDate = date;
+      shiftFeedback.textContent = "";
+      setFormError(shiftDraft.error);
+    }
+    renderSchedule(focusDay);
+  }
+
+  function openShiftEditor(shift) {
+    editingShiftId = shift.id;
+    editShiftDate.value = shift.startDate;
+    replaceJobOptions(editDraft.job, activeJobOptions(schedule.jobs, shift.jobId));
+    editDraft.job.value = shift.jobId;
+    editDraft.start.value = shift.startTime;
+    editDraft.end.value = shift.endTime;
+    editDraft.nextDay.checked = shift.endsNextDay;
+    setFormError(editDraft.error);
+    shiftEditor.querySelector(".restore-retry").textContent = "";
+    shiftEditor.showModal();
+  }
+
+  function addedShiftFeedback(result, successText) {
+    const { added, duplicates, overlaps } = result;
+    const messages = [];
+    if (added) messages.push(successText);
+    if (duplicates) messages.push(`Skipped ${duplicates} exact ${duplicates === 1 ? "duplicate" : "duplicates"}.`);
+    if (overlaps) messages.push(`Warning: ${overlaps} added ${overlaps === 1 ? "shift overlaps" : "shifts overlap"} other scheduled time.`);
+    shiftFeedback.textContent = messages.join(" ");
+  }
+
+  function openJobEditor(job) {
+    editingJobId = job?.id ?? null;
+    byId("job-editor-heading").textContent = job ? "Edit job" : "New job";
+    jobName.value = job?.name ?? "";
+    initialJobName = jobName.value;
+    jobColor.value = job?.color ?? Object.keys(JOB_COLORS)[0];
+    previewColor();
+    defaultStart.value = job?.defaultTimes?.startTime ?? "";
+    defaultEnd.value = job?.defaultTimes?.endTime ?? "";
+    archiveJob.hidden = !job || job.archived;
+    setFormError(jobError);
+    editor.querySelector(".restore-retry").textContent = "";
+    editor.showModal();
+  }
+
+  function previewColor() {
+    byId("job-color-preview").style.setProperty("--job-color", jobColor.value);
+  }
+
+  function finishJobChange(message) {
+    persist();
+    renderJobs();
+    renderSchedule();
+    editor.close();
+    announce(message);
+  }
+
+  if (!storage) {
+    warning.textContent = "Couldn't read the saved schedule. Existing data won't be overwritten. Download a backup of this session before reloading or closing this tab.";
+    warning.hidden = false;
+  }
+  jobColor.replaceChildren(...Object.entries(JOB_COLORS).map(([color, label]) => new Option(label, color)));
+  renderJobs();
+  renderSchedule();
+  renderRestoreOptions();
+
+  byId("download-backup").addEventListener("click", downloadBackup);
+  backupFile.addEventListener("change", () => showBackupError(""));
+  reviewRestore.addEventListener("click", () => reviewBackup(false));
+  sessionRestore.addEventListener("click", () => reviewBackup(true));
+  byId("cancel-restore").addEventListener("click", () => restoreDialog.close());
+  restoreDialog.addEventListener("close", () => { if (!restoreDialog.open) pendingRestore = null; });
+  confirmRestore.addEventListener("click", restoreBackup);
+
+  calendarViewButton.addEventListener("click", () => showView(false));
+  reportsViewButton.addEventListener("click", () => showView(true));
+  reportPeriod.addEventListener("change", event => {
+    if (event.target.name !== "period") return;
+    setFormError(reportError);
+    renderReport();
+  });
+  customDates.addEventListener("input", () => {
+    customReportRange = null;
+    setFormError(reportError);
+    reportResults.hidden = true;
+  });
+  reportPeriod.addEventListener("submit", event => {
+    event.preventDefault();
+    if (reportPeriod.elements.period.value !== "custom") return;
+    const startDate = reportStart.value;
+    const endDate = reportEnd.value;
+    const issue = reportRangeIssue(
+      reportStart.validity.badInput ? null : startDate,
+      reportEnd.validity.badInput ? null : endDate,
+    );
+    setFormError(reportError, issue?.message, issue ? (issue.field === "start" ? reportStart : reportEnd) : undefined);
+    customReportRange = issue ? null : { startDate, endDate };
+    renderReport();
+  });
+  reportJob.addEventListener("change", renderReportTotals);
+
+  calendar.addEventListener("click", event => {
+    const day = event.target.closest("button[data-date]");
+    if (!day) return;
+    const { date } = day.dataset;
+    if (batch && !batch.dates.delete(date)) batch.dates.add(date);
+    selectDay(date, true);
+  });
+  calendar.addEventListener("keydown", event => {
+    if (!batch || !event.target.matches("button[data-date]")) return;
+    const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+    if (!offset) return;
+    event.preventDefault();
+    const date = offsetDate(event.target.dataset.date, offset);
+    if (date) selectDay(date, true);
+  });
+  function changeMonth(offset) {
+    const month = (batch?.focusDate ?? selectedDate).slice(0, 7);
+    const next = adjacentMonth(month, offset);
+    if (next !== month) selectDay(`${next}-01`);
+  }
+  byId("previous-month").addEventListener("click", () => changeMonth(-1));
+  byId("next-month").addEventListener("click", () => changeMonth(1));
+  byId("today").addEventListener("click", () => selectDay(localDateKey(new Date())));
+  startBatch.addEventListener("click", () => {
+    batch = { focusDate: selectedDate, dates: new Set() };
+    batchDraft.job.value = shiftDraft.job.value;
+    fillShiftDefaults(batchDraft);
+    renderSchedule();
+    batchDraft.job.focus();
+  });
+  byId("cancel-batch").addEventListener("click", () => {
+    batch = null;
+    renderSchedule(shiftDraft.form.hidden);
+    if (!startBatch.hidden) startBatch.focus();
+  });
+  newJob.addEventListener("click", () => openJobEditor());
+  byId("cancel-job").addEventListener("click", () => editor.close());
+  editor.addEventListener("close", () => (editButtons.get(editingJobId) ?? newJob).focus());
+  jobColor.addEventListener("change", previewColor);
+
+  byId("job-form").addEventListener("submit", event => {
+    event.preventDefault();
+    setFormError(jobError);
+    const job = schedule.jobs.find(job => job.id === editingJobId);
+    const { name, issue } = resolveJobName(schedule.jobs, job, initialJobName, jobName.value);
+    if (issue) {
+      setFormError(jobError, issue, jobName);
+      return;
+    }
+    const usesDefaults = defaultStart.value || defaultEnd.value || defaultStart.validity.badInput || defaultEnd.validity.badInput;
+    if (usesDefaults && !checkTimes(jobError, defaultStart, defaultEnd)) return;
+    const fields = {
+      name,
+      color: jobColor.value,
+      defaultTimes: usesDefaults ? { startTime: defaultStart.value, endTime: defaultEnd.value } : null,
+    };
+    if (job) {
+      const refreshDrafts = [shiftDraft, batchDraft].filter(draft => {
+        const touched = draft.touched || draft.start.validity.badInput || draft.end.validity.badInput;
+        return job.id === draft.job.value && shouldRefreshShiftDraft(job.defaultTimes, fields.defaultTimes, touched);
+      });
+      Object.assign(job, fields);
+      refreshDrafts.forEach(fillShiftDefaults);
+      finishJobChange(`Job updated: ${name.trim()}.`);
+    } else {
+      schedule.jobs.push({ id: newId(), ...fields, archived: false });
+      finishJobChange(`Job added: ${name}.`);
+    }
+  });
+
+  archiveJob.addEventListener("click", () => {
+    const job = schedule.jobs.find(job => job.id === editingJobId);
+    if (!job || job.archived) return;
+    job.archived = true;
+    finishJobChange(`Job archived: ${job.name}. Existing shifts were kept.`);
+  });
+
+  for (const draft of [shiftDraft, batchDraft]) {
+    for (const field of [draft.start, draft.end, draft.nextDay]) {
+      const touchDraft = () => { draft.touched = true; };
+      field.addEventListener("input", touchDraft);
+      field.addEventListener("change", touchDraft);
+    }
+    draft.job.addEventListener("change", () => fillShiftDefaults(draft));
+  }
+
+  shiftDraft.form.addEventListener("submit", event => {
+    event.preventDefault();
+    shiftFeedback.textContent = "";
+    const fields = readShiftDraft(shiftDraft);
+    if (!fields) return;
+    const dates = [selectedDate];
+    if (!checkShiftDates(shiftDraft, dates, fields.endsNextDay)) return;
+    const result = addShifts(schedule.shifts, dates, fields, newId);
+    if (result.added) {
+      persist();
+      renderSchedule();
+      fillShiftDefaults(shiftDraft);
+    }
+    const job = schedule.jobs.find(job => job.id === fields.jobId);
+    addedShiftFeedback(result, `Shift added for ${job.name} on ${formatDay(selectedDate)}.`);
+  });
+
+  batchDraft.form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!batch?.dates.size) return;
+    const fields = readShiftDraft(batchDraft);
+    if (!fields) return;
+    const dates = Array.from(batch.dates).sort();
+    if (!checkShiftDates(batchDraft, dates, fields.endsNextDay)) return;
+    const result = addShifts(schedule.shifts, dates, fields, newId);
+    if (result.added) persist();
+    batch = null;
+    selectDay(dates[0]);
+    addedShiftFeedback(result, `Added ${result.added} ${result.added === 1 ? "shift" : "shifts"}.`);
+    shiftFeedback.focus();
+  });
+
+  byId("cancel-edit-shift").addEventListener("click", () => shiftEditor.close());
+  shiftEditor.addEventListener("close", () => {
+    // Native focus restoration may let the user reopen the dialog before this event runs.
+    if (shiftEditor.open || editingShiftId === null) return;
+    (shiftEditButtons.get(editingShiftId) ?? byId("agenda-heading")).focus();
+    editingShiftId = null;
+  });
+  editDraft.form.addEventListener("submit", event => {
+    event.preventDefault();
+    const shift = schedule.shifts.find(shift => shift.id === editingShiftId);
+    const fields = readShiftDraft(editDraft, shift.jobId);
+    if (!fields) return;
+    const startDate = editShiftDate.value;
+    if (!checkShiftDates(editDraft, [startDate], fields.endsNextDay, editShiftDate)) return;
+    const conflict = editShift(schedule.shifts, { ...shift, ...fields, startDate });
+    if (conflict === "duplicate") {
+      setFormError(editDraft.error, "An identical shift already exists. This shift was not changed.", editShiftDate);
+      return;
+    }
+    persist();
+    if (startDate !== shift.startDate) selectDay(startDate);
+    else renderSchedule();
+    shiftEditor.close();
+    shiftFeedback.textContent = conflict === "overlap" ? "Shift updated. Warning: This shift overlaps other scheduled time." : "Shift updated.";
+  });
+  byId("delete-shift").addEventListener("click", () => {
+    const index = schedule.shifts.findIndex(shift => shift.id === editingShiftId);
+    const shift = schedule.shifts[index];
+    const label = numberedJobLabel(calendarJobsById(schedule.jobs).get(shift.jobId));
+    if (!window.confirm(`Delete the ${label} shift on ${formatDay(shift.startDate)}, ${shiftTimeLabel(shift)}?`)) return;
+    schedule.shifts.splice(index, 1);
+    persist();
+    renderSchedule();
+    shiftEditor.close();
+    shiftFeedback.textContent = "Shift deleted.";
+  });
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue, shiftTimeIssue,
+    shiftDayParts, agendaEntries, shiftConflict, addShifts, editShift,
+    reportWeek, reportMonth, reportRangeIssue, reportJobEntries, reportTotals, formatScheduledMinutes,
+    shouldRefreshShiftDraft, activeJobNameTaken, resolveJobName, calendarJobsById, activeJobOptions, jobListEntries,
+    parseScheduleBackup, formatScheduleBackup, loadSchedule, saveSchedule,
+  };
+}
+if (typeof document !== "undefined") startApp();
