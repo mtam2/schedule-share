@@ -348,8 +348,9 @@ function startApp() {
   const shiftEditor = byId("shift-editor");
   const editShiftDate = byId("edit-shift-date");
   const shiftFeedback = byId("shift-feedback");
-  const calendarViewButton = byId("show-calendar");
-  const reportsViewButton = byId("show-reports");
+  const reportsTab = byId("show-reports");
+  const jobsTab = byId("manage-jobs");
+  const viewTabs = [byId("show-calendar"), reportsTab, jobsTab];
   const reportPeriod = byId("report-period");
   const customDates = byId("report-custom-dates");
   const reportStart = byId("report-start");
@@ -554,13 +555,14 @@ function startApp() {
     renderReportTotals();
   }
 
-  function showView(reports) {
-    byId("calendar-view").hidden = reports;
-    byId("reports-view").hidden = !reports;
-    byId("manage-jobs").hidden = reports;
-    (reports ? calendarViewButton : reportsViewButton).removeAttribute("aria-current");
-    (reports ? reportsViewButton : calendarViewButton).setAttribute("aria-current", "page");
-    if (reports) renderReport();
+  function showView(activeTab) {
+    for (const tab of viewTabs) {
+      const selected = tab === activeTab;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      byId(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+    if (activeTab === reportsTab) renderReport();
   }
 
   function checkTimes(error, start, end, endsNextDay = false) {
@@ -630,7 +632,7 @@ function startApp() {
       button.setAttribute("aria-pressed", String(pressed));
       if (batch) button.tabIndex = date === viewDate ? 0 : -1;
       if (date === today) button.setAttribute("aria-current", "date");
-      const dayJobs = shifts.map(shift => jobsById.get(shift.jobId));
+      const dayJobs = [...new Set(shifts.map(shift => jobsById.get(shift.jobId)))];
       const names = dayJobs.length ? `: ${dayJobs.map(({ job, number }) => `${number} ${job.name}`).join(", ")}` : "";
       button.setAttribute("aria-label", formatDay(date) + names);
       const dayLabel = element("span", "day-label");
@@ -640,7 +642,14 @@ function startApp() {
         check.setAttribute("aria-hidden", "true");
         dayLabel.append(check);
       }
-      button.append(dayLabel, ...dayJobs.map(({ job, number }) => badge(job, { number })));
+      button.append(dayLabel);
+      if (dayJobs.length) {
+        button.classList.add("scheduled-day");
+        button.style.setProperty("--day-color", dayJobs[0].job.color);
+        const bands = element("span", "day-jobs");
+        bands.append(...dayJobs.map(({ job, number }) => badge(job, { number })));
+        button.append(bands);
+      }
       cells.push(button);
       if (date === viewDate) selectedButton = button;
     }
@@ -806,8 +815,27 @@ function startApp() {
   restoreDialog.addEventListener("close", () => { if (!restoreDialog.open) pendingRestore = null; });
   confirmRestore.addEventListener("click", restoreBackup);
 
-  calendarViewButton.addEventListener("click", () => showView(false));
-  reportsViewButton.addEventListener("click", () => showView(true));
+  viewTabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => showView(tab));
+    tab.addEventListener("keydown", event => {
+      let next;
+      if (event.key === "ArrowLeft") next = (index + viewTabs.length - 1) % viewTabs.length;
+      else if (event.key === "ArrowRight") next = (index + 1) % viewTabs.length;
+      else if (event.key === "Home") next = 0;
+      else if (event.key === "End") next = viewTabs.length - 1;
+      else return;
+      event.preventDefault();
+      showView(viewTabs[next]);
+      viewTabs[next].focus();
+    });
+  });
+  for (const link of byId("calendar-view").querySelectorAll('a[href="#jobs"]')) {
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      showView(jobsTab);
+      newJob.focus();
+    });
+  }
   reportPeriod.addEventListener("change", event => {
     if (event.target.name !== "period") return;
     setFormError(reportError);

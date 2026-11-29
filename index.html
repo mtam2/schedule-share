@@ -8,20 +8,19 @@
 </head>
 <body>
   <header class="app-header">
-    <div>
+    <div class="header-inner">
       <h1>Schedule Share</h1>
-      <p>Your scheduled shifts</p>
+      <div class="view-tabs" role="tablist" aria-label="Schedule views">
+        <button id="show-calendar" type="button" role="tab" aria-selected="true" aria-controls="calendar-view">Calendar</button>
+        <button id="show-reports" type="button" role="tab" aria-selected="false" aria-controls="reports-view" tabindex="-1">Reports</button>
+        <button id="manage-jobs" type="button" role="tab" aria-selected="false" aria-controls="jobs" tabindex="-1">Jobs</button>
+      </div>
     </div>
-    <nav class="actions" aria-label="Views">
-      <button id="show-calendar" type="button" aria-current="page" aria-controls="calendar-view">Calendar</button>
-      <button id="show-reports" type="button" aria-controls="reports-view">Reports</button>
-      <a id="manage-jobs" class="button" href="#jobs">Manage jobs</a>
-    </nav>
   </header>
 
   <main>
     <p id="storage-warning" class="warning" role="alert" hidden></p>
-    <div id="calendar-view">
+    <div id="calendar-view" role="tabpanel" aria-labelledby="show-calendar" tabindex="0">
       <div class="schedule">
         <section class="panel calendar" aria-labelledby="month-heading">
           <div id="batch-selection" hidden>
@@ -55,9 +54,9 @@
               <button id="previous-month" type="button" aria-label="Previous month">&#8249;</button>
               <button id="today" type="button">Today</button>
               <button id="next-month" type="button" aria-label="Next month">&#8250;</button>
+              <button id="start-batch" class="primary" type="button" hidden>Add shifts</button>
             </div>
           </div>
-          <button id="start-batch" class="primary" type="button" hidden>Add shifts</button>
           <div class="weekdays" aria-hidden="true">
             <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
           </div>
@@ -101,18 +100,9 @@
           </form>
         </section>
       </div>
-
-      <section id="jobs" class="panel jobs" aria-labelledby="jobs-heading" tabindex="-1">
-        <div class="section-header">
-          <h2 id="jobs-heading">Jobs</h2>
-          <button id="new-job" class="primary" type="button">New job</button>
-        </div>
-        <p id="empty-jobs" class="muted">No jobs yet.</p>
-        <ul id="job-list" class="item-list"></ul>
-      </section>
     </div>
 
-    <section id="reports-view" class="panel reports" aria-labelledby="reports-heading" hidden>
+    <section id="reports-view" class="panel reports" role="tabpanel" aria-labelledby="show-reports" tabindex="0" hidden>
       <h2 id="reports-heading">Reports</h2>
       <form id="report-period" novalidate>
         <fieldset>
@@ -152,6 +142,14 @@
           <p id="report-total"></p>
         </div>
       </section>
+    </section>
+    <section id="jobs" class="panel jobs" role="tabpanel" aria-labelledby="manage-jobs" tabindex="0" hidden>
+      <div class="section-header">
+        <h2 id="jobs-heading">Jobs</h2>
+        <button id="new-job" class="primary" type="button">New job</button>
+      </div>
+      <p id="empty-jobs" class="muted">No jobs yet. Create one to start scheduling shifts.</p>
+      <ul id="job-list" class="item-list"></ul>
     </section>
     <section class="panel backups" aria-labelledby="backups-heading">
       <h2 id="backups-heading">Backup and restore</h2>
