@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
-  STORAGE_KEY, shiftTimeIssue, sameDayTimeIssue, shiftDayParts, agendaEntries,
+  STORAGE_KEY, shiftTimeIssue, sameDayTimeIssue, suggestedShiftEnd, shiftDayParts, agendaEntries,
   shiftConflict, addShifts, editShift, activeJobOptions, loadSchedule, saveSchedule,
 } = require("../app.js");
 
@@ -21,6 +21,14 @@ function memoryStorage(schedule) {
     setItem(key, value) { assert.equal(key, STORAGE_KEY); raw = value; },
   };
 }
+
+test("suggestedShiftEnd adds eight wall-clock hours, wrapping at midnight", () => {
+  assert.equal(suggestedShiftEnd("08:15"), "16:15");
+  assert.equal(suggestedShiftEnd("16:00"), "00:00");
+  assert.equal(suggestedShiftEnd("23:59"), "07:59");
+  assert.equal(suggestedShiftEnd(""), "");
+  assert.equal(suggestedShiftEnd("24:00"), "");
+});
 
 test("shiftTimeIssue requires a matching explicit ending and less than 24 hours", () => {
   assert.equal(shiftTimeIssue("08:00", "16:00", false), null);

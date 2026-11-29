@@ -1,6 +1,6 @@
 # Schedule Share
 
-Schedule Share is a local shift calendar. Create jobs and add shifts from a date, or use **Add shifts** to enter the same shift on several dates. Select **Ends next day** for overnight shifts. **Reports** totals scheduled hours (not hours actually worked or paid) for the selected dates and jobs, including overnight carryover.
+Schedule Share is a local shift calendar. Create jobs and add shifts from a date, or use **Add shifts** to enter the same shift on several dates. Entering a start time fills an empty end time eight hours later. You can override it; saved end times and job defaults are left alone. Select **Ends next day** if the shift ends after midnight or right at midnight. **Reports** totals scheduled hours (not hours actually worked or paid) for the selected dates and jobs, including overnight carryover.
 
 ## Run or host it
 

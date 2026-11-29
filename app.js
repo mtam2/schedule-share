@@ -58,6 +58,13 @@ function timeMinutes(time) {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
 }
 
+function suggestedShiftEnd(startTime) {
+  const start = timeMinutes(startTime);
+  if (start === null) return "";
+  const end = (start + 8 * 60) % (24 * 60);
+  return [Math.floor(end / 60), end % 60].map(part => String(part).padStart(2, "0")).join(":");
+}
+
 function shiftTimeIssue(startTime, endTime, endsNextDay) {
   const start = timeMinutes(startTime);
   const end = timeMinutes(endTime);
@@ -369,7 +376,7 @@ function startApp() {
     return {
       form: byId(`${prefix}-form`), job: byId(`${prefix}-job`), start: byId(`${prefix}-start`),
       end: byId(`${prefix}-end`), nextDay: byId(`${prefix}-ends-next-day`), error: byId(`${prefix}-error`),
-      touched: false,
+      touched: false, autoFilledEnd: false,
     };
   }
 
@@ -691,6 +698,7 @@ function startApp() {
     draft.end.value = job?.defaultTimes?.endTime ?? "";
     draft.nextDay.checked = false;
     draft.touched = false;
+    draft.autoFilledEnd = false;
     setFormError(draft.error);
   }
 
@@ -738,6 +746,7 @@ function startApp() {
     editDraft.job.value = shift.jobId;
     editDraft.start.value = shift.startTime;
     editDraft.end.value = shift.endTime;
+    editDraft.autoFilledEnd = false;
     editDraft.nextDay.checked = shift.endsNextDay;
     setFormError(editDraft.error);
     shiftEditor.querySelector(".restore-retry").textContent = "";
@@ -901,12 +910,22 @@ function startApp() {
     finishJobChange(`Job archived: ${job.name}. Existing shifts were kept.`);
   });
 
-  for (const draft of [shiftDraft, batchDraft]) {
-    for (const field of [draft.start, draft.end, draft.nextDay]) {
-      const touchDraft = () => { draft.touched = true; };
-      field.addEventListener("input", touchDraft);
-      field.addEventListener("change", touchDraft);
+  for (const draft of [shiftDraft, batchDraft, editDraft]) {
+    for (const event of ["input", "change"]) {
+      draft.start.addEventListener(event, () => {
+        draft.touched = true;
+        if (draft.end.value && !draft.autoFilledEnd) return;
+        draft.end.value = suggestedShiftEnd(draft.start.value);
+        draft.autoFilledEnd = Boolean(draft.end.value);
+      });
+      draft.end.addEventListener(event, () => {
+        draft.touched = true;
+        draft.autoFilledEnd = false;
+      });
+      draft.nextDay.addEventListener(event, () => { draft.touched = true; });
     }
+  }
+  for (const draft of [shiftDraft, batchDraft]) {
     draft.job.addEventListener("change", () => fillShiftDefaults(draft));
   }
 
@@ -982,7 +1001,7 @@ function startApp() {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue, shiftTimeIssue,
+    STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue, shiftTimeIssue, suggestedShiftEnd,
     shiftDayParts, agendaEntries, shiftConflict, addShifts, editShift,
     reportWeek, reportMonth, reportRangeIssue, reportJobEntries, reportTotals, formatScheduledMinutes,
     shouldRefreshShiftDraft, activeJobNameTaken, resolveJobName, calendarJobsById, activeJobOptions, jobListEntries,
