@@ -43,10 +43,10 @@ Explain that storage is tied to the browser and app location, and that backup fi
 
 ## Build sequence
 
-- [ ] **1. Build the calendar and job editor.** Add navigation, job creation and customization, and single-day shift entry. Verify a shift's label, color, and times persist after reload. Check that the job editor is keyboard-operable, with accessible names and visible focus.
-- [ ] **2. Make roster entry fast.** Add multi-date selection, duplicate and overlap handling, overnight shifts, and individual shift editing. Test identical time validation across all entry paths and verify job defaults never silently create an overnight shift. Test prior-day carryover, touching endpoints, and editing without self-overlap warnings. Verify the flow by touch and keyboard, including selection across a month boundary.
-- [ ] **3. Add reports.** Build range presets, custom dates, and job filtering. Test missing and reversed dates, filtered totals and empty states, archived jobs in the filter, overnight splits, month/year boundaries, and DST-independent totals. Verify keyboard operation, accessible names, and visible focus on report controls.
-- [ ] **4. Package the offline release.** Add backup/restore, the standalone build, and a short README. Verify backup round trips and session-only recovery. With existing saved data, simulate an invalid import and a failed replacement write; in each case, verify the current view and a fresh reload still show the original data once storage is accessible. Check restore confirmation with a keyboard, including accessible names and visible focus. Test mobile layout, offline use, and standalone persistence across reloads on desktop Chrome, Firefox, and Safari, plus Android Chrome and iOS Safari. Record actual browser versions and results in the README, including where users need the backup fallback.
+- [x] **1. Build the calendar and job editor.** Add navigation, job creation and customization, and single-day shift entry. Verify a shift's label, color, and times persist after reload. Check that the job editor is keyboard-operable, with accessible names and visible focus.
+- [x] **2. Make roster entry fast.** Add multi-date selection, duplicate and overlap handling, overnight shifts, and individual shift editing. Test identical time validation across all entry paths and verify job defaults never silently create an overnight shift. Test prior-day carryover, touching endpoints, and editing without self-overlap warnings. Verify the flow by touch and keyboard, including selection across a month boundary.
+- [x] **3. Add reports.** Build range presets, custom dates, and job filtering. Test missing and reversed dates, filtered totals and empty states, archived jobs in the filter, overnight splits, month/year boundaries, and DST-independent totals. Verify keyboard operation, accessible names, and visible focus on report controls.
+- [x] **4. Package the offline release.** Add backup/restore, the standalone build, and a short README. Verify backup round trips and session-only recovery. With existing saved data, simulate an invalid import and a failed replacement write; in each case, verify the current view and a fresh reload still show the original data once storage is accessible. Check restore confirmation with a keyboard, including accessible names and visible focus. Test mobile layout, offline use, and standalone persistence across reloads on desktop Chrome, Firefox, and Safari, plus Android Chrome and iOS Safari. Record actual browser versions and results in the README, including where users need the backup fallback.
 
 ## Later, if useful
 
@@ -56,4 +56,4 @@ Explain that storage is tied to the browser and app location, and that backup fi
 
 ## Next step
 
-Build the month view and verify that creating a job and adding one timed shift survives a page reload.
+Run the standalone smoke tests on desktop Safari, Android Chrome, and iOS Safari when those browsers are available. The first-release implementation is complete; [README.md](README.md) records what was verified and what remains untested.

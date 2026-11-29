@@ -1,0 +1,29 @@
+# Schedule Share
+
+Schedule Share is a local shift calendar. Create jobs and add shifts from a date, or use **Add shifts** to enter the same shift on several dates. Select **Ends next day** for overnight shifts. **Reports** totals scheduled hours (not hours actually worked or paid) for the selected dates and jobs, including overnight carryover.
+
+## Run or host it
+
+- **Offline:** Run `./build.sh`, then open `dist/schedule-share.html` directly in your browser. The build inlines the CSS and JavaScript and doesn't need an internet connection.
+- **Static hosting:** Publish `index.html`, `style.css`, and `app.js` together from the same directory (for example, the publishing branch's root on GitHub Pages). Or publish the standalone HTML as `index.html`. No backend or account is needed.
+
+Saved schedules are tied to the browser profile and the app address or file location. Moving the standalone file, changing browsers, clearing site data, or switching between a hosted copy and a file may leave you with an empty calendar. Download a backup before switching.
+
+## Back up or restore
+
+Use **Backup and restore** below Calendar or Reports:
+
+1. **Download JSON backup** saves all jobs and shifts from the current tab, including unsaved changes. The file contains private schedule data. Keep it somewhere safe; the app never uploads it.
+2. To restore, choose the file and select **Review saved restore**. The app validates the entire file before showing confirmation. **Replace saved schedule** replaces all jobs and shifts, not just matching ones. An invalid file or failed save leaves the current and saved schedules unchanged.
+3. If storage can't be read or written, **Review session-only restore** is a separate option with its own confirmation. It changes only this tab. Download a backup before reloading or closing the tab, since the restored schedule and later edits won't be saved.
+
+## Verified browsers
+
+| Browser | Standalone offline checks |
+| --- | --- |
+| Chrome 157.0.8103.38 (Linux, headless, 320×740 mobile viewport) | Keyboard job/batch entry and date/time fields, overnight reports, JSON download/restore, visible focus and confirmation/cancel, reload persistence, invalid restore, simulated failed replacement write, blocked-storage session recovery, and delayed restore review while editing a job or shift. No horizontal overflow or HTTP(S) requests. The native file chooser was opened by keyboard and supplied a test file by automation. |
+| Firefox 159.0.1 (Linux, headless, 488px content width) | Restore dialog opened by keyboard, visible duplicate-name labels and overnight agenda after reload, JSON download, no horizontal overflow or HTTP(S) resources. File selection was automated; storage failures weren't simulated in Firefox. |
+
+Not tested on desktop Safari, Android Chrome, iOS Safari, physical mobile devices, or a deployed GitHub Pages site. Direct-file persistence may differ by browser and settings; if a reload doesn't retain your data, use the JSON backup and session-only fallback.
+
+Run the Node checks with `TZ=UTC node --test tests/*.test.js` and `TZ=America/New_York node --test tests/*.test.js`.
