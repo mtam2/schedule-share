@@ -327,6 +327,10 @@ fieldset {
 }
 .editor-actions { justify-content: end; margin-top: 1rem; }
 #archive-job, #delete-shift { margin-inline-end: auto; }
+#add-from-shift-editor { margin-top: .5rem; }
+.shift-choices { display: grid; gap: .4rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+.shift-choices button { width: 100%; padding: .5rem .7rem; overflow-wrap: anywhere; text-align: start; }
+.shift-choices .shift-time { display: block; font-size: .9rem; }
 
 .visually-hidden {
   position: absolute;

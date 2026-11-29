@@ -347,6 +347,8 @@ function startApp() {
   const editDraft = shiftFields("edit-shift");
   const startBatch = byId("start-batch");
   const shiftEditor = byId("shift-editor");
+  const shiftPicker = byId("shift-picker");
+  const addFromShiftEditor = byId("add-from-shift-editor");
   const editShiftDate = byId("edit-shift-date");
   const shiftFeedback = byId("shift-feedback");
   const reportsTab = byId("show-reports");
@@ -368,6 +370,7 @@ function startApp() {
   let editingJobId = null;
   let initialJobName = "";
   let editingShiftId = null;
+  let editFromCalendar = false;
   let batch = null;
   let customReportRange = null;
   let reportEntries = [];
@@ -445,10 +448,13 @@ function startApp() {
       readingBackup = false;
     }
     if (backupFile.files[0] !== file) return;
-    const activeEditor = [editor, shiftEditor, addShiftDialog].find(dialog => dialog.open);
-    if (activeEditor) {
-      const editorName = activeEditor === editor ? "job editor" : activeEditor === shiftEditor ? "shift editor" : "Add shift dialog";
-      const message = `Close the ${editorName}, then review the backup again. The current schedule wasn't changed.`;
+    const active = [
+      [editor, "job editor"], [shiftEditor, "shift editor"],
+      [addShiftDialog, "Add shift dialog"], [shiftPicker, "shift picker"],
+    ].find(([dialog]) => dialog.open);
+    if (active) {
+      const [activeEditor, name] = active;
+      const message = `Close the ${name}, then review the backup again. The current schedule wasn't changed.`;
       // The backup panel is inert while the editor is open.
       activeEditor.querySelector(".restore-retry").textContent = message;
       showBackupError(message);
@@ -596,6 +602,12 @@ function startApp() {
     return true;
   }
 
+  function agendaTimeLabel({ shift, continued }) {
+    return continued
+      ? `00:00–${shift.endTime} (continued from ${shift.startTime} on ${formatDay(shift.startDate)})`
+      : shiftTimeLabel(shift);
+  }
+
   function renderSchedule(focusDay = false) {
     startBatch.hidden = Boolean(batch) || shiftDraft.form.hidden;
     byId("batch-selection").hidden = !batch;
@@ -686,13 +698,12 @@ function startApp() {
     const entries = agendaEntries(schedule.shifts, selectedDate);
     byId("empty-agenda").hidden = entries.length > 0;
     shiftEditButtons.clear();
-    agenda.replaceChildren(...entries.map(({ shift, continued }) => {
+    agenda.replaceChildren(...entries.map(agendaEntry => {
+      const { shift } = agendaEntry;
       const row = element("li");
       const entry = jobsById.get(shift.jobId);
       const label = numberedJobLabel(entry);
-      const time = continued
-        ? `00:00–${shift.endTime} (continued from ${shift.startTime} on ${formatDay(shift.startDate)})`
-        : shiftTimeLabel(shift);
+      const time = agendaTimeLabel(agendaEntry);
       const edit = element("button", "", "Edit");
       edit.type = "button";
       edit.setAttribute("aria-label", `Edit shift: ${label}, ${time}`);
@@ -758,8 +769,45 @@ function startApp() {
     addShiftDialog.showModal();
   }
 
-  function openShiftEditor(shift) {
+  function openDayShiftDialog() {
+    const entries = agendaEntries(schedule.shifts, selectedDate);
+    if (entries.length === 0) {
+      openAddShift();
+      return;
+    }
+    if (entries.length === 1) {
+      openShiftEditor(entries[0].shift, true);
+      return;
+    }
+
+    const jobsById = calendarJobsById(schedule.jobs);
+    byId("shift-picker-date").textContent = formatDay(selectedDate);
+    byId("shift-choices").replaceChildren(...entries.map(entry => {
+      const item = element("li");
+      const pick = element("button");
+      pick.type = "button";
+      pick.append(element("strong", "", numberedJobLabel(jobsById.get(entry.shift.jobId))),
+        element("span", "muted shift-time", agendaTimeLabel(entry)));
+      pick.addEventListener("click", () => {
+        shiftPicker.close();
+        openShiftEditor(entry.shift, true);
+      });
+      item.append(pick);
+      return item;
+    }));
+    shiftPicker.querySelector(".restore-retry").textContent = "";
+    shiftPicker.showModal();
+  }
+
+  function focusCalendarDay() {
+    if (byId("calendar-view").hidden || addShiftDialog.open || shiftPicker.open || shiftEditor.open) return;
+    calendar.querySelector('[aria-pressed="true"]')?.focus();
+  }
+
+  function openShiftEditor(shift, fromCalendar = false) {
     editingShiftId = shift.id;
+    editFromCalendar = fromCalendar;
+    addFromShiftEditor.hidden = !fromCalendar;
     editShiftDate.value = shift.startDate;
     replaceJobOptions(editDraft.job, activeJobOptions(schedule.jobs, shift.jobId));
     editDraft.job.value = shift.jobId;
@@ -878,7 +926,7 @@ function startApp() {
     const { date } = day.dataset;
     if (batch && !batch.dates.delete(date)) batch.dates.add(date);
     selectDay(date, true);
-    if (!batch) openAddShift();
+    if (!batch) openDayShiftDialog();
   });
   calendar.addEventListener("keydown", event => {
     if (!batch || !event.target.matches("button[data-date]")) return;
@@ -970,9 +1018,16 @@ function startApp() {
   }
 
   byId("cancel-add-shift").addEventListener("click", () => addShiftDialog.close());
-  addShiftDialog.addEventListener("close", () => {
-    if (addShiftDialog.open || byId("calendar-view").hidden) return;
-    calendar.querySelector('[aria-pressed="true"]')?.focus();
+  addShiftDialog.addEventListener("close", focusCalendarDay);
+  byId("cancel-shift-picker").addEventListener("click", () => shiftPicker.close());
+  shiftPicker.addEventListener("close", focusCalendarDay);
+  byId("add-from-shift-picker").addEventListener("click", () => {
+    shiftPicker.close();
+    openAddShift();
+  });
+  addFromShiftEditor.addEventListener("click", () => {
+    shiftEditor.close();
+    openAddShift();
   });
   shiftDraft.form.addEventListener("submit", event => {
     event.preventDefault();
@@ -1012,8 +1067,10 @@ function startApp() {
   shiftEditor.addEventListener("close", () => {
     // Native focus restoration may let the user reopen the dialog before this event runs.
     if (shiftEditor.open || editingShiftId === null) return;
-    (shiftEditButtons.get(editingShiftId) ?? byId("agenda-heading")).focus();
+    const shiftId = editingShiftId;
     editingShiftId = null;
+    if (editFromCalendar) focusCalendarDay();
+    else (shiftEditButtons.get(shiftId) ?? byId("agenda-heading")).focus();
   });
   editDraft.form.addEventListener("submit", event => {
     event.preventDefault();

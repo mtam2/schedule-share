@@ -208,6 +208,17 @@
     <p class="muted restore-retry" role="status"></p>
   </dialog>
 
+  <dialog id="shift-picker" aria-labelledby="shift-picker-heading" aria-describedby="shift-picker-date">
+    <h2 id="shift-picker-heading">Choose a shift to edit</h2>
+    <p id="shift-picker-date" class="muted"></p>
+    <ul id="shift-choices" class="shift-choices"></ul>
+    <div class="actions editor-actions">
+      <button id="cancel-shift-picker" type="button">Cancel</button>
+      <button id="add-from-shift-picker" type="button">Add another shift</button>
+    </div>
+    <p class="muted restore-retry" role="status"></p>
+  </dialog>
+
   <dialog id="shift-editor" aria-labelledby="shift-editor-heading">
     <form id="edit-shift-form" novalidate>
       <h2 id="shift-editor-heading">Edit shift</h2>
@@ -227,6 +238,7 @@
       </div>
       <label class="checkbox"><input id="edit-shift-ends-next-day" type="checkbox"> Ends next day</label>
       <p id="edit-shift-error" class="error" role="alert" hidden></p>
+      <button id="add-from-shift-editor" type="button" hidden>Add another shift</button>
       <div class="actions editor-actions">
         <button id="delete-shift" type="button">Delete shift</button>
         <button id="cancel-edit-shift" type="button">Cancel</button>
