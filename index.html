@@ -14,12 +14,16 @@
         <button id="show-calendar" type="button" role="tab" aria-selected="true" aria-controls="calendar-view">Calendar</button>
         <button id="show-reports" type="button" role="tab" aria-selected="false" aria-controls="reports-view" tabindex="-1">Reports</button>
         <button id="manage-jobs" type="button" role="tab" aria-selected="false" aria-controls="jobs" tabindex="-1">Jobs</button>
+        <button id="show-settings" type="button" role="tab" aria-selected="false" aria-controls="settings-view" tabindex="-1">Settings</button>
       </div>
     </div>
   </header>
 
   <main>
-    <p id="storage-warning" class="warning" role="alert" hidden></p>
+    <div id="storage-warning" class="warning" hidden>
+      <p id="storage-warning-message" role="alert"></p>
+      <button id="download-warning-backup" type="button">Download JSON backup</button>
+    </div>
     <div id="calendar-view" role="tabpanel" aria-labelledby="show-calendar" tabindex="0">
       <div class="schedule">
         <section class="panel calendar" aria-labelledby="month-heading">
@@ -131,8 +135,9 @@
       <p id="empty-jobs" class="muted">No jobs yet. Create one to start scheduling shifts.</p>
       <ul id="job-list" class="item-list"></ul>
     </section>
-    <section class="panel backups" aria-labelledby="backups-heading">
-      <h2 id="backups-heading">Backup and restore</h2>
+    <section id="settings-view" class="panel backups" role="tabpanel" aria-labelledby="show-settings" tabindex="0" hidden>
+      <h2>Settings</h2>
+      <h3>Backup and restore</h3>
       <p class="storage-note">Saved schedules belong to this browser and app address or file location. Backup files contain private schedule data and are never uploaded by the app.</p>
       <button id="download-backup" type="button">Download JSON backup</button>
       <label for="backup-file">JSON backup file to restore</label>

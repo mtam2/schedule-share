@@ -330,6 +330,7 @@ function startApp() {
   const byId = id => document.getElementById(id);
   let { schedule, storage } = loadSchedule(() => window.localStorage);
   const warning = byId("storage-warning");
+  const warningMessage = byId("storage-warning-message");
   const backupFile = byId("backup-file");
   const backupError = byId("backup-error");
   const backupStatus = byId("backup-status");
@@ -362,7 +363,7 @@ function startApp() {
   const shiftFeedback = byId("shift-feedback");
   const reportsTab = byId("show-reports");
   const jobsTab = byId("manage-jobs");
-  const viewTabs = [byId("show-calendar"), reportsTab, jobsTab];
+  const viewTabs = [byId("show-calendar"), reportsTab, jobsTab, byId("show-settings")];
   const reportPeriod = byId("report-period");
   const customDates = byId("report-custom-dates");
   const reportStart = byId("report-start");
@@ -428,8 +429,8 @@ function startApp() {
   function persist() {
     if (!storage) return;
     const saved = saveSchedule(storage, schedule);
-    if (!saved) warning.textContent = "Couldn't save changes. Download a backup before reloading unless a later save succeeds.";
     warning.hidden = saved;
+    if (!saved) warningMessage.textContent = "Couldn't save changes. Download a backup before reloading unless a later save succeeds.";
     renderRestoreOptions(!saved);
   }
 
@@ -501,7 +502,7 @@ function startApp() {
     if (sessionOnly) {
       // Subsequent edits to a session-only restore must not replace the prior save either.
       storage = null;
-      warning.textContent = "Session only: This schedule isn't saved. Download a backup before reloading or closing this tab.";
+      warningMessage.textContent = "Session only: This schedule isn't saved. Download a backup before reloading or closing this tab.";
     }
     warning.hidden = !sessionOnly;
     renderRestoreOptions();
@@ -865,7 +866,7 @@ function startApp() {
   }
 
   if (!storage) {
-    warning.textContent = "Couldn't read the saved schedule. Existing data won't be overwritten. Download a backup of this session before reloading or closing this tab.";
+    warningMessage.textContent = "Couldn't read the saved schedule. Existing data won't be overwritten. Download a backup of this session before reloading or closing this tab.";
     warning.hidden = false;
   }
   renderJobs();
@@ -873,6 +874,7 @@ function startApp() {
   renderRestoreOptions();
 
   byId("download-backup").addEventListener("click", downloadBackup);
+  byId("download-warning-backup").addEventListener("click", downloadBackup);
   backupFile.addEventListener("change", () => showBackupError(""));
   reviewRestore.addEventListener("click", () => reviewBackup(false));
   sessionRestore.addEventListener("click", () => reviewBackup(true));

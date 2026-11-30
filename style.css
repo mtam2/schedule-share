@@ -60,7 +60,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .header-inner h1 { margin-inline: .25rem; }
 .view-tabs {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .25rem;
   max-width: 27rem;
   margin-top: .55rem;
@@ -262,7 +262,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 }
 .jobs { max-width: 42rem; }
 .item-list li button { margin-inline-start: auto; }
-.backups { margin-top: 1rem; max-width: 42rem; }
+.backups { max-width: 42rem; }
+.backups h3 { margin-top: .75rem; }
 .storage-note { margin: .35rem 0 .75rem; font-size: .9rem; }
 .backups .actions, #backup-status:not(:empty), #restore-dialog p, .restore-retry:not(:empty) { margin-top: .5rem; }
 
@@ -301,6 +302,7 @@ input[type="time"] { padding-inline: .4rem; }
   top: .5rem;
   margin-bottom: 1rem;
 }
+.warning button { margin-top: .5rem; }
 .error { margin-top: .65rem; }
 
 dialog {

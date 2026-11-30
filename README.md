@@ -11,7 +11,7 @@ Saved schedules are tied to the browser profile and the app address or file loca
 
 ## Back up or restore
 
-Use **Backup and restore** below Calendar or Reports:
+Open **Settings → Backup and restore**. If saving fails, you can also download a backup directly from the warning on any tab.
 
 1. **Download JSON backup** saves all jobs and shifts from the current tab, including unsaved changes. The file contains private schedule data. Keep it somewhere safe; the app never uploads it.
 2. To restore, choose the file and select **Review saved restore**. The app validates the entire file before showing confirmation. **Replace saved schedule** replaces all jobs and shifts, not just matching ones. An invalid file or failed save leaves the current and saved schedules unchanged.
