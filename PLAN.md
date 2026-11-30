@@ -17,7 +17,7 @@ Follow the approach of `../But-Did-I/` and `../What-Did-I-Do/`: plain HTML, CSS,
 
 ### Jobs
 
-- Create, rename, recolor, and archive jobs. Use a labeled, high-contrast color palette; never make color the only way to identify a job.
+- Create, rename, recolor, and archive jobs. Allow custom job colors and keep text legible against each color; never make color the only way to identify a job.
 - Optionally save default start and end times per job to speed up entry. Defaults are same-day only and prefill new shifts without changing existing shifts. To schedule overnight, explicitly select **Ends next day**. Renaming or recoloring updates existing shift labels; archiving hides the job from new entry but keeps its shifts and reporting history.
 
 ### Reports

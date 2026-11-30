@@ -152,10 +152,15 @@
       <h2 id="job-editor-heading">New job</h2>
       <label for="job-name">Job name</label>
       <input id="job-name" type="text" maxlength="60" required autofocus>
-      <label for="job-color">Color</label>
       <div class="color-field">
-        <span id="job-color-preview" class="color-preview" aria-hidden="true"></span>
-        <select id="job-color"></select>
+        <div>
+          <label for="job-color">Color</label>
+          <input id="job-color" type="color">
+        </div>
+        <div>
+          <label for="job-color-hex">Hex code</label>
+          <input id="job-color-hex" type="text" placeholder="#17498b" spellcheck="false" autocapitalize="off" autocomplete="off" required>
+        </div>
       </div>
       <fieldset>
         <legend>Default times (optional)</legend>

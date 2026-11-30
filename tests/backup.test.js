@@ -46,6 +46,15 @@ test("formatScheduleBackup and parseScheduleBackup preserve version 1 order, fie
   });
 });
 
+test("custom RGB job colors round trip through backups and saved schedules", () => {
+  const original = versionOneSchedule();
+  [original.jobs[0].color, original.jobs[1].color, original.jobs[2].color] = ["#000000", "#Ff48C1", "#ffffff"];
+  const raw = formatScheduleBackup(original);
+  assert.deepEqual(parseScheduleBackup(raw).schedule, original);
+  const storage = { getItem: () => raw };
+  assert.deepEqual(loadSchedule(() => storage), { schedule: original, storage });
+});
+
 test("resolveJobName preserves the stored name on a non-name edit to a restored job with a duplicate display name", () => {
   const { schedule: { jobs } } = parseScheduleBackup(formatScheduleBackup(versionOneSchedule()));
   const job = jobs[1];
@@ -73,7 +82,7 @@ test("parseScheduleBackup rejects invalid job fields and duplicate job IDs", () 
   for (const name of [undefined, "  ", 2, "x".repeat(61)]) {
     checkRejected(({ jobs }) => { jobs[0].name = name; }, /invalid name/);
   }
-  for (const color of [undefined, "#000000", "toString", 2]) {
+  for (const color of [undefined, "#123", "#000000ff", "#ZZZZZZ", "#FFFFFF\n", "red", "toString", 2]) {
     checkRejected(({ jobs }) => { jobs[0].color = color; }, /invalid color/);
   }
   checkRejected(({ jobs }) => { jobs[0].archived = "true"; }, /whether it is archived/);

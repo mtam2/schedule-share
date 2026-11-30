@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
-  STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue,
+  STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue, jobTextColor,
   shouldRefreshShiftDraft, activeJobNameTaken, calendarJobsById, activeJobOptions, jobListEntries, loadSchedule, saveSchedule,
 } = require("../app.js");
 
@@ -32,6 +32,15 @@ function memoryStorage(raw = null) {
     },
   };
 }
+
+test("jobTextColor chooses readable text on light, dark, and midtone colors", () => {
+  for (const color of ["#ffffff", "#FFF2B0", "#ff0000", "#767676"]) {
+    assert.equal(jobTextColor(color), "#000", color);
+  }
+  for (const color of ["#000000", "#17498b", "#0000ff", "#757575"]) {
+    assert.equal(jobTextColor(color), "#fff", color);
+  }
+});
 
 test("localDateKey uses the local calendar day", () => {
   assert.equal(localDateKey(new Date(2024, 2, 10, 0, 15)), "2024-03-10");

@@ -154,8 +154,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   text-align: center;
 }
 .day:hover { background: #dfedf1; }
-.scheduled-day, .scheduled-day:hover { background: var(--day-color); color: white; }
-.scheduled-day:hover { filter: brightness(1.1); }
+.scheduled-day, .scheduled-day:hover { background: var(--day-color); color: var(--day-ink); }
+.scheduled-day { border: 1px solid rgb(23 50 62 / .25); }
+.scheduled-day:hover .day-number { text-decoration: underline; }
 .day-label {
   position: relative;
   display: grid;
@@ -204,7 +205,8 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   padding: .08rem .4rem;
   border-radius: .3rem;
   background: var(--job-color);
-  color: white;
+  box-shadow: inset 0 0 0 1px rgb(23 50 62 / .25);
+  color: var(--job-ink);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -317,14 +319,9 @@ fieldset {
   border: 1px solid var(--border);
   border-radius: .45rem;
 }
-.color-field { display: flex; align-items: center; gap: .5rem; }
-.color-preview {
-  flex: 0 0 1.5rem;
-  height: 1.5rem;
-  border: 1px solid var(--border);
-  border-radius: .3rem;
-  background: var(--job-color);
-}
+.color-field { display: grid; grid-template-columns: 4rem minmax(0, 1fr); gap: .75rem; }
+#job-color { height: 2.75rem; padding: .2rem; cursor: pointer; }
+#job-color-hex { font-family: ui-monospace, monospace; }
 .editor-actions { justify-content: end; margin-top: 1rem; }
 #archive-job, #delete-shift { margin-inline-end: auto; }
 #add-from-shift-editor { margin-top: .5rem; }

@@ -2,14 +2,22 @@
 
 const STORAGE_KEY = "schedule-share";
 const SCHEMA_VERSION = 1;
-const JOB_COLORS = {
-  "#17498b": "Blue",
-  "#12613c": "Green",
-  "#63398d": "Purple",
-  "#9c2a43": "Rose",
-  "#8a4214": "Orange",
-  "#126170": "Teal",
-};
+const DEFAULT_JOB_COLOR = "#17498b";
+
+function isJobColor(color) {
+  return typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color);
+}
+
+function jobTextColor(color) {
+  const channels = [1, 3, 5].map(index => {
+    const srgb = parseInt(color.slice(index, index + 2), 16) / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+  const [red, green, blue] = channels;
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  // Black and white have equal contrast at roughly this luminance.
+  return luminance > 0.179 ? "#000" : "#fff";
+}
 
 function dateKey(year, month, day) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -257,7 +265,7 @@ function scheduleIssue(schedule) {
     if (!job || typeof job.id !== "string" || !job.id) return `${label} is missing a valid ID.`;
     if (jobIds.has(job.id)) return `${label} has a duplicate job ID.`;
     if (typeof job.name !== "string" || !job.name.trim() || job.name.length > 60) return `${label} has an invalid name.`;
-    if (typeof job.color !== "string" || !Object.hasOwn(JOB_COLORS, job.color)) return `${label} has an invalid color.`;
+    if (!isJobColor(job.color)) return `${label} has an invalid color.`;
     if (typeof job.archived !== "boolean") return `${label} must specify whether it is archived.`;
     if (job.defaultTimes !== null && (!job.defaultTimes ||
         sameDayTimeIssue(job.defaultTimes.startTime, job.defaultTimes.endTime))) return `${label} has invalid default times.`;
@@ -336,6 +344,7 @@ function startApp() {
   const editor = byId("job-editor");
   const jobName = byId("job-name");
   const jobColor = byId("job-color");
+  const jobColorHex = byId("job-color-hex");
   const defaultStart = byId("default-start");
   const defaultEnd = byId("default-end");
   const jobError = byId("job-error");
@@ -403,6 +412,7 @@ function startApp() {
   function badge(job, { number, label = job.name } = {}) {
     const node = element("span", number ? "job-badge job-marker" : "job-badge", number ?? label);
     node.style.setProperty("--job-color", job.color);
+    node.style.setProperty("--job-ink", jobTextColor(job.color));
     return node;
   }
 
@@ -659,7 +669,9 @@ function startApp() {
       button.append(dayLabel);
       if (dayJobs.length) {
         button.classList.add("scheduled-day");
-        button.style.setProperty("--day-color", dayJobs[0].job.color);
+        const color = dayJobs[0].job.color;
+        button.style.setProperty("--day-color", color);
+        button.style.setProperty("--day-ink", jobTextColor(color));
         const bands = element("span", "day-jobs");
         bands.append(...dayJobs.map(({ job, number }) => badge(job, { number })));
         button.append(bands);
@@ -834,18 +846,14 @@ function startApp() {
     byId("job-editor-heading").textContent = job ? "Edit job" : "New job";
     jobName.value = job?.name ?? "";
     initialJobName = jobName.value;
-    jobColor.value = job?.color ?? Object.keys(JOB_COLORS)[0];
-    previewColor();
+    jobColor.value = job?.color ?? DEFAULT_JOB_COLOR;
+    jobColorHex.value = jobColor.value;
     defaultStart.value = job?.defaultTimes?.startTime ?? "";
     defaultEnd.value = job?.defaultTimes?.endTime ?? "";
     archiveJob.hidden = !job || job.archived;
     setFormError(jobError);
     editor.querySelector(".restore-retry").textContent = "";
     editor.showModal();
-  }
-
-  function previewColor() {
-    byId("job-color-preview").style.setProperty("--job-color", jobColor.value);
   }
 
   function finishJobChange(message) {
@@ -860,7 +868,6 @@ function startApp() {
     warning.textContent = "Couldn't read the saved schedule. Existing data won't be overwritten. Download a backup of this session before reloading or closing this tab.";
     warning.hidden = false;
   }
-  jobColor.replaceChildren(...Object.entries(JOB_COLORS).map(([color, label]) => new Option(label, color)));
   renderJobs();
   renderSchedule();
   renderRestoreOptions();
@@ -959,7 +966,13 @@ function startApp() {
   newJob.addEventListener("click", () => openJobEditor());
   byId("cancel-job").addEventListener("click", () => editor.close());
   editor.addEventListener("close", () => (editButtons.get(editingJobId) ?? newJob).focus());
-  jobColor.addEventListener("change", previewColor);
+  for (const event of ["input", "change"]) {
+    jobColor.addEventListener(event, () => { jobColorHex.value = jobColor.value; });
+  }
+  jobColorHex.addEventListener("input", () => {
+    const color = jobColorHex.value.trim();
+    if (isJobColor(color)) jobColor.value = color;
+  });
 
   byId("job-form").addEventListener("submit", event => {
     event.preventDefault();
@@ -970,11 +983,16 @@ function startApp() {
       setFormError(jobError, issue, jobName);
       return;
     }
+    const color = jobColorHex.value.trim().toLowerCase();
+    if (!isJobColor(color)) {
+      setFormError(jobError, "Enter a six-digit hex color, such as #17498b.", jobColorHex);
+      return;
+    }
     const usesDefaults = defaultStart.value || defaultEnd.value || defaultStart.validity.badInput || defaultEnd.validity.badInput;
     if (usesDefaults && !checkTimes(jobError, defaultStart, defaultEnd)) return;
     const fields = {
       name,
-      color: jobColor.value,
+      color,
       defaultTimes: usesDefaults ? { startTime: defaultStart.value, endTime: defaultEnd.value } : null,
     };
     if (job) {
@@ -1109,7 +1127,7 @@ if (typeof module !== "undefined") {
     shiftDayParts, agendaEntries, shiftConflict, addShifts, editShift,
     reportWeek, reportMonth, reportRangeIssue, reportJobEntries, reportTotals, formatScheduledMinutes,
     shouldRefreshShiftDraft, activeJobNameTaken, resolveJobName, calendarJobsById, activeJobOptions, jobListEntries,
-    parseScheduleBackup, formatScheduleBackup, loadSchedule, saveSchedule,
+    jobTextColor, parseScheduleBackup, formatScheduleBackup, loadSchedule, saveSchedule,
   };
 }
 if (typeof document !== "undefined") startApp();
