@@ -32,24 +32,49 @@
               <h3 id="batch-heading">Add shifts on multiple dates</h3>
               <button id="cancel-batch" type="button">Cancel</button>
             </div>
-            <p id="batch-no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add shifts.</p>
-            <form id="batch-form" aria-labelledby="batch-heading" novalidate>
-              <label for="batch-job">Job</label>
-              <select id="batch-job" required></select>
+            <div id="batch-add-fields">
+              <p id="batch-no-active-jobs" class="muted" hidden><a href="#jobs">Create a job</a> to add shifts.</p>
+              <form id="batch-form" aria-labelledby="batch-heading" novalidate>
+                <label for="batch-job">Job</label>
+                <select id="batch-job" required></select>
+                <div class="time-fields">
+                  <div>
+                    <label for="batch-start">Start time</label>
+                    <input id="batch-start" type="time" required>
+                  </div>
+                  <div>
+                    <label for="batch-end">End time</label>
+                    <input id="batch-end" type="time" required>
+                  </div>
+                </div>
+                <label class="checkbox"><input id="batch-ends-next-day" type="checkbox"> Ends next day</label>
+                <p id="batch-error" class="error" role="alert" hidden></p>
+              </form>
+            </div>
+            <form id="bulk-form" aria-labelledby="batch-heading" novalidate hidden>
+              <p id="bulk-fields-help" class="muted">Leave any field blank or set to “Keep current” to leave it unchanged.</p>
+              <label for="bulk-job">Job</label>
+              <select id="bulk-job" aria-describedby="bulk-fields-help"></select>
               <div class="time-fields">
                 <div>
-                  <label for="batch-start">Start time</label>
-                  <input id="batch-start" type="time" required>
+                  <label for="bulk-start">New start time</label>
+                  <input id="bulk-start" type="time" aria-describedby="bulk-fields-help">
                 </div>
                 <div>
-                  <label for="batch-end">End time</label>
-                  <input id="batch-end" type="time" required>
+                  <label for="bulk-end">New end time</label>
+                  <input id="bulk-end" type="time" aria-describedby="bulk-fields-help">
                 </div>
               </div>
-              <label class="checkbox"><input id="batch-ends-next-day" type="checkbox"> Ends next day</label>
-              <p id="batch-error" class="error" role="alert" hidden></p>
+              <label for="bulk-ending">Shift ending</label>
+              <select id="bulk-ending">
+                <option value="">Keep current ending</option>
+                <option value="same">Ends same day</option>
+                <option value="next">Ends next day</option>
+              </select>
+              <p id="bulk-error" class="error" role="alert" tabindex="-1" hidden></p>
             </form>
             <p id="batch-help" class="muted">Select dates below. Changing months keeps your selection. With a keyboard, use the arrow keys to move and Space or Enter to select or deselect.</p>
+            <p id="bulk-help" class="muted" hidden>Open a shift’s start date below to pick shifts. Changing months keeps your selection. With a keyboard, use the arrow keys to move and Space or Enter to open a date.</p>
             <p id="batch-count" role="status"></p>
           </div>
           <div class="calendar-header">
@@ -59,6 +84,7 @@
               <button id="today" type="button">Today</button>
               <button id="next-month" type="button" aria-label="Next month">&#8250;</button>
               <button id="start-batch" class="primary" type="button" hidden>Add shifts</button>
+              <button id="start-bulk" type="button" hidden>Bulk edit shifts</button>
             </div>
           </div>
           <div class="weekdays" aria-hidden="true">
@@ -72,7 +98,7 @@
           <section id="batch-review" class="batch-review" aria-labelledby="batch-review-heading" hidden>
             <h3 id="batch-review-heading">Review selected dates</h3>
             <p id="batch-empty" class="muted">No dates selected yet.</p>
-            <ul id="batch-dates" role="list"></ul>
+            <ul id="batch-items" role="list"></ul>
             <button id="save-batch" class="primary" type="submit" form="batch-form" disabled>Save shifts</button>
           </section>
         </section>
@@ -225,6 +251,16 @@
     <div class="actions editor-actions">
       <button id="cancel-shift-picker" type="button">Cancel</button>
       <button id="add-from-shift-picker" type="button">Add another shift</button>
+    </div>
+    <p class="muted restore-retry" role="status"></p>
+  </dialog>
+
+  <dialog id="bulk-picker" aria-labelledby="bulk-picker-heading" aria-describedby="bulk-picker-date">
+    <h2 id="bulk-picker-heading">Select shifts</h2>
+    <p id="bulk-picker-date" class="muted"></p>
+    <ul id="bulk-choices" class="shift-choices" role="list"></ul>
+    <div class="actions editor-actions">
+      <button id="finish-bulk-pick" class="primary" type="button">Done</button>
     </div>
     <p class="muted restore-retry" role="status"></p>
   </dialog>

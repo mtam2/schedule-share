@@ -2,6 +2,8 @@
 
 Schedule Share is a local shift calendar. Create jobs in **Jobs**, then select a date in **Calendar** to add or edit a shift. On a day with multiple shifts, choose which one to edit. Use **Add another shift** to add to a scheduled day, or **Add shifts** to enter the same shift on several dates. Choose any job color with the picker or enter a six-digit hex code. Scheduled days fill with the job color, and days with several jobs show a band for each. Entering a start time fills an empty end time eight hours later. You can override it; saved end times and job defaults are left alone. Select **Ends next day** if the shift ends after midnight or right at midnight. **Reports** totals scheduled hours (not hours actually worked or paid) for the selected dates and jobs, including overnight carryover.
 
+Use **Bulk edit shifts** to change the job, times, or ending for multiple existing shifts. Open a shift’s start date and check the shifts to include. Selections carry across months. Blank fields and **Keep current** options leave those values unchanged. If any edit is invalid or would create a duplicate, no shifts are changed.
+
 ## Run or host it
 
 - **Offline:** Run `./build.sh`, then open `dist/schedule-share.html` directly in your browser. The build inlines the CSS and JavaScript and doesn't need an internet connection.

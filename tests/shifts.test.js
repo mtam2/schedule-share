@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
   STORAGE_KEY, shiftTimeIssue, sameDayTimeIssue, suggestedShiftEnd, shiftDayParts, agendaEntries,
-  shiftConflict, addShifts, editShift, activeJobOptions, loadSchedule, saveSchedule,
+  shiftConflict, addShifts, editShift, editShifts, activeJobOptions, loadSchedule, saveSchedule,
 } = require("../app.js");
 
 function shift(fields = {}) {
@@ -107,6 +107,49 @@ test("editShift retains the ID, affects just one shift, and rejects a duplicate 
   assert.equal(editShift(shifts, moved), "overlap");
   assert.deepEqual(shifts, [moved, sibling]);
   assert.equal(shifts[1], sibling);
+});
+
+test("editShifts applies only shared fields to selected IDs across months", () => {
+  const overnight = shift();
+  const morning = shift({ id: "morning", startDate: "2025-01-01", startTime: "08:00", endTime: "16:00", endsNextDay: false });
+  const other = shift({ id: "other", jobId: "relief" });
+  const shifts = [overnight, morning, other];
+  const result = editShifts(shifts, new Set([overnight.id, morning.id]), { endTime: "06:00" });
+  assert.equal(result.issue.shift, morning);
+  assert.equal(result.issue.field, "end");
+  assert.deepEqual(shifts, [overnight, morning, other]);
+  const updated = editShifts(shifts, new Set([overnight.id, morning.id]), { jobId: "lab" });
+  assert.deepEqual(updated.shifts, [{ ...overnight, jobId: "lab" }, { ...morning, jobId: "lab" }, other]);
+  assert.equal(updated.shifts[2], other);
+  assert.equal(updated.updated, 2);
+  assert.equal(updated.overlaps, 1);
+  assert.equal(editShifts(shifts, new Set([overnight.id]), {}).updated, 0);
+});
+
+test("editShifts rejects duplicates against selected or unselected shifts without partial edits", () => {
+  const first = shift();
+  const second = shift({ id: "second", jobId: "lab" });
+  for (const ids of [[second.id], [first.id, second.id]]) {
+    const shifts = [first, second];
+    const result = editShifts(shifts, new Set(ids), { jobId: "clinic" });
+    assert.equal(result.issue.shift, second);
+    assert.match(result.issue.message, /identical shift/i);
+    assert.deepEqual(shifts, [first, second]);
+  }
+});
+
+test("editShifts validates next-day boundaries and allows overlapping carryover", () => {
+  const lastDay = shift({ startDate: "9999-12-31", startTime: "08:00", endTime: "16:00", endsNextDay: false });
+  const nextDayPatch = { startTime: "23:00", endTime: "07:00", endsNextDay: true };
+  const result = editShifts([lastDay], new Set([lastDay.id]), nextDayPatch);
+  assert.match(result.issue.message, /December 31, 9999/);
+  for (const [startDate, nextDate] of [["2024-03-09", "2024-03-10"], ["2024-12-31", "2025-01-01"]]) {
+    const overnight = shift({ startDate });
+    const morning = shift({ id: "morning", startDate: nextDate, startTime: "06:00", endTime: "09:00", endsNextDay: false });
+    const edited = editShifts([overnight, morning], new Set([overnight.id]), nextDayPatch);
+    assert.equal(edited.overlaps, 1);
+    assert.deepEqual(edited.shifts, [{ ...overnight, ...nextDayPatch }, morning]);
+  }
 });
 
 test("activeJobOptions lets an existing shift retain only its own archived job", () => {

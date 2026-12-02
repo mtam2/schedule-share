@@ -115,7 +115,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   padding-top: .5rem;
   border-top: 1px solid var(--border);
 }
-#batch-dates {
+#batch-items {
   display: flex;
   flex-wrap: wrap;
   gap: .25rem .4rem;
@@ -123,7 +123,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   padding: 0;
   list-style: none;
 }
-#batch-dates li { padding: .1rem .4rem; border-radius: .3rem; background: #eaf1fc; }
+#batch-items li { min-width: 0; padding: .1rem .4rem; border-radius: .3rem; background: #eaf1fc; overflow-wrap: anywhere; }
 
 .weekdays, .calendar-days {
   display: grid;
@@ -330,6 +330,8 @@ fieldset {
 .shift-choices { display: grid; gap: .4rem; margin: .75rem 0 0; padding: 0; list-style: none; }
 .shift-choices button { width: 100%; padding: .5rem .7rem; overflow-wrap: anywhere; text-align: start; }
 .shift-choices .shift-time { display: block; font-size: .9rem; }
+#bulk-choices .checkbox { overflow-wrap: anywhere; }
+#bulk-choices input { flex: none; }
 
 .visually-hidden {
   position: absolute;

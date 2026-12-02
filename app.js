@@ -207,6 +207,34 @@ function editShift(shifts, candidate) {
   return conflict;
 }
 
+function editShifts(shifts, selectedIds, patch) {
+  const changed = [];
+  const next = [];
+  const fields = Object.entries(patch);
+  for (const shift of shifts) {
+    if (!selectedIds.has(shift.id) || fields.every(([field, value]) => value === shift[field])) {
+      next.push(shift);
+      continue;
+    }
+    const candidate = { ...shift, ...patch };
+    const { startDate, startTime, endTime, endsNextDay } = candidate;
+    const timeIssue = shiftTimeIssue(startTime, endTime, endsNextDay);
+    if (timeIssue) return { issue: { ...timeIssue, shift } };
+    const dateIssue = shiftDateIssue(startDate, endsNextDay);
+    if (dateIssue) return { issue: { field: "endsNextDay", message: dateIssue, shift } };
+    next.push(candidate);
+    changed.push({ shift, candidate });
+  }
+
+  let overlaps = 0;
+  for (const { shift, candidate } of changed) {
+    const conflict = shiftConflict(next, candidate);
+    if (conflict === "duplicate") return { issue: { message: "An identical shift would exist.", shift } };
+    if (conflict === "overlap") overlaps++;
+  }
+  return { shifts: next, updated: changed.length, overlaps };
+}
+
 function shouldRefreshShiftDraft(previousTimes, nextTimes, touched) {
   return !touched && (previousTimes?.startTime !== nextTimes?.startTime || previousTimes?.endTime !== nextTimes?.endTime);
 }
@@ -356,6 +384,14 @@ function startApp() {
   const batchDraft = shiftFields("batch");
   const editDraft = shiftFields("edit-shift");
   const startBatch = byId("start-batch");
+  const startBulk = byId("start-bulk");
+  const bulkForm = byId("bulk-form");
+  const bulkJob = byId("bulk-job");
+  const bulkStart = byId("bulk-start");
+  const bulkEnd = byId("bulk-end");
+  const bulkEnding = byId("bulk-ending");
+  const bulkError = byId("bulk-error");
+  const bulkPicker = byId("bulk-picker");
   const shiftEditor = byId("shift-editor");
   const shiftPicker = byId("shift-picker");
   const addFromShiftEditor = byId("add-from-shift-editor");
@@ -399,8 +435,8 @@ function startApp() {
     return dayFormat.format(dateFromKey(date));
   }
 
-  function replaceJobOptions(select, options) {
-    select.replaceChildren(new Option("Choose a job", ""), ...options.map(({ label, value }) => new Option(label, value)));
+  function replaceJobOptions(select, options, placeholder = "Choose a job") {
+    select.replaceChildren(new Option(placeholder, ""), ...options.map(({ label, value }) => new Option(label, value)));
   }
 
   function element(tag, className, text) {
@@ -461,7 +497,7 @@ function startApp() {
     if (backupFile.files[0] !== file) return;
     const active = [
       [editor, "job editor"], [shiftEditor, "shift editor"],
-      [addShiftDialog, "Add shift dialog"], [shiftPicker, "shift picker"],
+      [addShiftDialog, "Add shift dialog"], [shiftPicker, "shift picker"], [bulkPicker, "bulk shift picker"],
     ].find(([dialog]) => dialog.open);
     if (active) {
       const [activeEditor, name] = active;
@@ -620,11 +656,18 @@ function startApp() {
   }
 
   function renderSchedule(focusDay = false) {
+    const bulk = batch?.shiftIds;
     startBatch.hidden = Boolean(batch) || shiftDraft.form.hidden;
+    startBulk.hidden = Boolean(batch) || schedule.shifts.length === 0;
     byId("batch-selection").hidden = !batch;
+    byId("batch-add-fields").hidden = Boolean(bulk);
+    byId("batch-help").hidden = Boolean(bulk);
+    byId("bulk-help").hidden = !bulk;
+    bulkForm.hidden = !bulk;
+    byId("batch-heading").textContent = bulk ? "Bulk edit shifts" : "Add shifts on multiple dates";
     byId("batch-review").hidden = !batch;
     byId("agenda").hidden = Boolean(batch);
-    if (batch) calendar.setAttribute("aria-describedby", "batch-help");
+    if (batch) calendar.setAttribute("aria-describedby", bulk ? "bulk-help" : "batch-help");
     else calendar.removeAttribute("aria-describedby");
     const viewDate = batch?.focusDate ?? selectedDate;
     const month = viewDate.slice(0, 7);
@@ -652,17 +695,19 @@ function startApp() {
       const button = element("button", "day");
       button.type = "button";
       button.dataset.date = date;
-      if (!batch) button.setAttribute("aria-haspopup", "dialog");
-      const pressed = batch ? batch.dates.has(date) : date === selectedDate;
-      button.setAttribute("aria-pressed", String(pressed));
+      if (!batch || (bulk && shifts.length)) button.setAttribute("aria-haspopup", "dialog");
+      const picked = bulk ? shifts.filter(shift => bulk.has(shift.id)).length : 0;
+      const pressed = batch ? batch.dates?.has(date) : date === selectedDate;
+      if (!bulk) button.setAttribute("aria-pressed", String(pressed));
+      if (bulk && shifts.length === 0) button.setAttribute("aria-disabled", "true");
       if (batch) button.tabIndex = date === viewDate ? 0 : -1;
       if (date === today) button.setAttribute("aria-current", "date");
       const dayJobs = [...new Set(shifts.map(shift => jobsById.get(shift.jobId)))];
       const names = dayJobs.length ? `: ${dayJobs.map(({ job, number }) => `${number} ${job.name}`).join(", ")}` : "";
-      button.setAttribute("aria-label", formatDay(date) + names);
+      button.setAttribute("aria-label", formatDay(date) + names + (picked ? `, ${picked} selected` : ""));
       const dayLabel = element("span", "day-label");
       dayLabel.append(element("span", "day-number", String(Number(date.slice(8)))));
-      if (batch && pressed) {
+      if (batch && (pressed || picked)) {
         const check = element("span", "day-check", "✓");
         check.setAttribute("aria-hidden", "true");
         dayLabel.append(check);
@@ -694,14 +739,7 @@ function startApp() {
     calendarKey.hidden = keyItems.length === 0;
 
     if (batch) {
-      const dates = Array.from(batch.dates).sort();
-      const count = `${dates.length} ${dates.length === 1 ? "shift" : "shifts"}`;
-      if (byId("batch-count").textContent !== `${count} selected.`) byId("batch-count").textContent = `${count} selected.`;
-      byId("batch-empty").hidden = dates.length > 0;
-      byId("batch-dates").replaceChildren(...dates.map(date => element("li", "", reviewDateFormat.format(dateFromKey(date)))));
-      const saveBatch = byId("save-batch");
-      saveBatch.textContent = dates.length ? `Save ${count}` : "Save shifts";
-      saveBatch.disabled = dates.length === 0 || batchDraft.form.hidden;
+      renderBatchReview(jobsById);
       return;
     }
 
@@ -725,6 +763,26 @@ function startApp() {
       row.append(badge(entry.job, { label }), element("span", "shift-time", time), edit);
       return row;
     }));
+  }
+
+  function renderBatchReview(jobsById) {
+    const bulk = batch.shiftIds;
+    const shortDate = date => reviewDateFormat.format(dateFromKey(date));
+    const labels = bulk
+      ? schedule.shifts.filter(shift => bulk.has(shift.id))
+        .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.startTime.localeCompare(b.startTime))
+        .map(shift => `${shortDate(shift.startDate)}: ${numberedJobLabel(jobsById.get(shift.jobId))}, ${shiftTimeLabel(shift)}`)
+      : Array.from(batch.dates).sort().map(shortDate);
+    const count = `${labels.length} ${labels.length === 1 ? "shift" : "shifts"}`;
+    if (byId("batch-count").textContent !== `${count} selected.`) byId("batch-count").textContent = `${count} selected.`;
+    byId("batch-review-heading").textContent = bulk ? "Review selected shifts" : "Review selected dates";
+    byId("batch-empty").textContent = bulk ? "No shifts selected yet." : "No dates selected yet.";
+    byId("batch-empty").hidden = labels.length > 0;
+    byId("batch-items").replaceChildren(...labels.map(label => element("li", "", label)));
+    const saveBatch = byId("save-batch");
+    saveBatch.setAttribute("form", bulk ? bulkForm.id : batchDraft.form.id);
+    saveBatch.textContent = labels.length ? `Save ${count}` : "Save shifts";
+    saveBatch.disabled = labels.length === 0 || (!bulk && batchDraft.form.hidden);
   }
 
   function fillShiftDefaults(draft) {
@@ -810,6 +868,30 @@ function startApp() {
     }));
     shiftPicker.querySelector(".restore-retry").textContent = "";
     shiftPicker.showModal();
+  }
+
+  function openBulkPicker(date) {
+    const jobsById = calendarJobsById(schedule.jobs);
+    const shifts = agendaEntries(schedule.shifts, date).filter(entry => !entry.continued);
+    byId("bulk-picker-date").textContent = formatDay(date);
+    byId("bulk-choices").replaceChildren(...shifts.map(({ shift }) => {
+      const item = element("li");
+      const label = element("label", "checkbox");
+      const input = element("input");
+      input.type = "checkbox";
+      input.checked = batch.shiftIds.has(shift.id);
+      input.addEventListener("change", () => {
+        if (input.checked) batch.shiftIds.add(shift.id);
+        else batch.shiftIds.delete(shift.id);
+        setFormError(bulkError);
+        renderBatchReview(jobsById);
+      });
+      label.append(input, element("span", "", `${numberedJobLabel(jobsById.get(shift.jobId))}, ${shiftTimeLabel(shift)}`));
+      item.append(label);
+      return item;
+    }));
+    bulkPicker.querySelector(".restore-retry").textContent = "";
+    bulkPicker.showModal();
   }
 
   function focusCalendarDay() {
@@ -933,6 +1015,13 @@ function startApp() {
     const day = event.target.closest("button[data-date]");
     if (!day) return;
     const { date } = day.dataset;
+    if (batch?.shiftIds) {
+      if (day.getAttribute("aria-disabled") !== "true") {
+        batch.focusDate = date;
+        openBulkPicker(date);
+      }
+      return;
+    }
     if (batch && !batch.dates.delete(date)) batch.dates.add(date);
     selectDay(date, true);
     if (!batch) openDayShiftDialog();
@@ -960,10 +1049,24 @@ function startApp() {
     renderSchedule();
     batchDraft.job.focus();
   });
+  startBulk.addEventListener("click", () => {
+    batch = { focusDate: selectedDate, shiftIds: new Set() };
+    replaceJobOptions(bulkJob, activeJobOptions(schedule.jobs), "Keep current job");
+    bulkForm.reset();
+    setFormError(bulkError);
+    renderSchedule();
+    bulkJob.focus();
+  });
+  byId("finish-bulk-pick").addEventListener("click", () => bulkPicker.close());
+  bulkPicker.addEventListener("close", () => {
+    if (!bulkPicker.open && batch?.shiftIds) renderSchedule(true);
+  });
   byId("cancel-batch").addEventListener("click", () => {
+    const trigger = batch.shiftIds ? startBulk : startBatch;
     batch = null;
-    renderSchedule(shiftDraft.form.hidden);
-    if (!startBatch.hidden) startBatch.focus();
+    renderSchedule();
+    if (trigger.hidden) focusCalendarDay();
+    else trigger.focus();
   });
   newJob.addEventListener("click", () => openJobEditor());
   byId("cancel-job").addEventListener("click", () => editor.close());
@@ -1070,7 +1173,7 @@ function startApp() {
 
   batchDraft.form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!batch?.dates.size) return;
+    if (!batch?.dates?.size) return;
     const fields = readShiftDraft(batchDraft);
     if (!fields) return;
     const dates = Array.from(batch.dates).sort();
@@ -1080,6 +1183,49 @@ function startApp() {
     batch = null;
     selectDay(dates[0]);
     addedShiftFeedback(result, `Added ${result.added} ${result.added === 1 ? "shift" : "shifts"}.`);
+    shiftFeedback.focus();
+  });
+
+  bulkForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!batch?.shiftIds?.size) return;
+    setFormError(bulkError);
+    const patch = {};
+    if (bulkJob.value) {
+      if (!schedule.jobs.some(job => job.id === bulkJob.value && !job.archived)) {
+        setFormError(bulkError, "Choose an active job or keep the current job.", bulkJob);
+        return;
+      }
+      patch.jobId = bulkJob.value;
+    }
+    for (const [field, input] of [["startTime", bulkStart], ["endTime", bulkEnd]]) {
+      if (input.validity.badInput) {
+        setFormError(bulkError, `Enter a valid ${field === "startTime" ? "start" : "end"} time or clear the field.`, input);
+        return;
+      }
+      if (input.value) patch[field] = input.value;
+    }
+    if (bulkEnding.value) patch.endsNextDay = bulkEnding.value === "next";
+    const result = editShifts(schedule.shifts, batch.shiftIds, patch);
+    if (result.issue) {
+      const { message, field, shift } = result.issue;
+      const job = calendarJobsById(schedule.jobs).get(shift.jobId);
+      const input = { start: bulkStart, end: bulkEnd, endsNextDay: bulkEnding }[field];
+      setFormError(bulkError, `${formatDay(shift.startDate)}, ${numberedJobLabel(job)}, ${shiftTimeLabel(shift)}: ${message} No shifts were changed.`, input);
+      if (!input) bulkError.focus();
+      return;
+    }
+    if (result.updated) {
+      schedule.shifts = result.shifts;
+      persist();
+    }
+    const date = batch.focusDate;
+    batch = null;
+    selectDay(date);
+    const count = result.updated;
+    const overlaps = result.overlaps;
+    const warning = overlaps ? ` Warning: ${overlaps} updated ${overlaps === 1 ? "shift overlaps" : "shifts overlap"} other scheduled time.` : "";
+    shiftFeedback.textContent = count ? `Updated ${count} ${count === 1 ? "shift" : "shifts"}.${warning}` : "No shifts were changed.";
     shiftFeedback.focus();
   });
 
@@ -1126,7 +1272,7 @@ function startApp() {
 if (typeof module !== "undefined") {
   module.exports = {
     STORAGE_KEY, localDateKey, isDateKey, adjacentMonth, monthDays, sameDayTimeIssue, shiftTimeIssue, suggestedShiftEnd,
-    shiftDayParts, agendaEntries, shiftConflict, addShifts, editShift,
+    shiftDayParts, agendaEntries, shiftConflict, addShifts, editShift, editShifts,
     reportWeek, reportMonth, reportRangeIssue, reportJobEntries, reportTotals, formatScheduledMinutes,
     shouldRefreshShiftDraft, activeJobNameTaken, resolveJobName, calendarJobsById, activeJobOptions, jobListEntries,
     jobTextColor, parseScheduleBackup, formatScheduleBackup, loadSchedule, saveSchedule,
