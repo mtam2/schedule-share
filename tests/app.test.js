@@ -52,13 +52,14 @@ test("adjacentMonth navigates across calendar years", () => {
   assert.equal(adjacentMonth("2025-01", -1), "2024-12");
 });
 
-test("monthDays includes leap day and aligns the first week from Monday", () => {
+test("monthDays includes leap day and aligns the first week from Sunday", () => {
   const leapFebruary = monthDays("2024-02");
-  assert.equal(leapFebruary.leadingDays, 3);
+  assert.equal(leapFebruary.leadingDays, 4);
   assert.equal(leapFebruary.dates.length, 29);
   assert.equal(leapFebruary.dates.at(-1), "2024-02-29");
   assert.equal(monthDays("2025-02").dates.length, 28);
-  assert.equal(monthDays("2024-01").leadingDays, 0);
+  assert.equal(monthDays("2024-09").leadingDays, 0);
+  assert.equal(monthDays("2024-06").leadingDays, 6);
 });
 
 test("monthDays keeps local calendar labels consecutive across DST transitions", () => {

@@ -55,7 +55,7 @@ function adjacentMonth(month, offset) {
 
 function monthDays(month) {
   const [year, number] = month.split("-").map(Number);
-  const leadingDays = (calendarDate(year, number, 1).getUTCDay() + 6) % 7;
+  const leadingDays = calendarDate(year, number, 1).getUTCDay();
   const length = calendarDate(year, number + 1, 0).getUTCDate();
   const dates = Array.from({ length }, (_, index) => dateKey(year, number, index + 1));
   return { leadingDays, dates };
