@@ -385,6 +385,7 @@ function startApp() {
   const editDraft = shiftFields("edit-shift");
   const startBatch = byId("start-batch");
   const startBulk = byId("start-bulk");
+  const deleteBulk = byId("delete-bulk");
   const bulkForm = byId("bulk-form");
   const bulkJob = byId("bulk-job");
   const bulkStart = byId("bulk-start");
@@ -664,7 +665,7 @@ function startApp() {
     byId("batch-help").hidden = Boolean(bulk);
     byId("bulk-help").hidden = !bulk;
     bulkForm.hidden = !bulk;
-    byId("batch-heading").textContent = bulk ? "Bulk edit shifts" : "Add shifts on multiple dates";
+    byId("batch-heading").textContent = bulk ? "Bulk edit or delete shifts" : "Add shifts on multiple dates";
     byId("batch-review").hidden = !batch;
     byId("agenda").hidden = Boolean(batch);
     if (batch) calendar.setAttribute("aria-describedby", bulk ? "bulk-help" : "batch-help");
@@ -783,6 +784,17 @@ function startApp() {
     saveBatch.setAttribute("form", bulk ? bulkForm.id : batchDraft.form.id);
     saveBatch.textContent = labels.length ? `Save ${count}` : "Save shifts";
     saveBatch.disabled = labels.length === 0 || (!bulk && batchDraft.form.hidden);
+    deleteBulk.hidden = !bulk;
+    deleteBulk.disabled = !bulk || labels.length === 0;
+    deleteBulk.textContent = labels.length ? `Delete ${count}` : "Delete selected shifts";
+  }
+
+  function finishBulkChange(message) {
+    const date = batch.focusDate;
+    batch = null;
+    selectDay(date);
+    shiftFeedback.textContent = message;
+    shiftFeedback.focus();
   }
 
   function fillShiftDefaults(draft) {
@@ -1219,14 +1231,23 @@ function startApp() {
       schedule.shifts = result.shifts;
       persist();
     }
-    const date = batch.focusDate;
-    batch = null;
-    selectDay(date);
     const count = result.updated;
     const overlaps = result.overlaps;
     const warning = overlaps ? ` Warning: ${overlaps} updated ${overlaps === 1 ? "shift overlaps" : "shifts overlap"} other scheduled time.` : "";
-    shiftFeedback.textContent = count ? `Updated ${count} ${count === 1 ? "shift" : "shifts"}.${warning}` : "No shifts were changed.";
-    shiftFeedback.focus();
+    finishBulkChange(count ? `Updated ${count} ${count === 1 ? "shift" : "shifts"}.${warning}` : "No shifts were changed.");
+  });
+
+  deleteBulk.addEventListener("click", () => {
+    const selected = batch?.shiftIds;
+    if (!selected?.size) return;
+    const remaining = schedule.shifts.filter(shift => !selected.has(shift.id));
+    const count = schedule.shifts.length - remaining.length;
+    if (!count) return;
+    const label = `${count} ${count === 1 ? "shift" : "shifts"}`;
+    if (!window.confirm(`Delete ${label} from the schedule? This can’t be undone.`)) return;
+    schedule.shifts = remaining;
+    persist();
+    finishBulkChange(`Deleted ${label}.`);
   });
 
   byId("cancel-edit-shift").addEventListener("click", () => shiftEditor.close());

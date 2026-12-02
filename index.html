@@ -84,7 +84,7 @@
               <button id="today" type="button">Today</button>
               <button id="next-month" type="button" aria-label="Next month">&#8250;</button>
               <button id="start-batch" class="primary" type="button" hidden>Add shifts</button>
-              <button id="start-bulk" type="button" hidden>Bulk edit shifts</button>
+              <button id="start-bulk" type="button" hidden>Bulk edit or delete shifts</button>
             </div>
           </div>
           <div class="weekdays" aria-hidden="true">
@@ -99,7 +99,10 @@
             <h3 id="batch-review-heading">Review selected dates</h3>
             <p id="batch-empty" class="muted">No dates selected yet.</p>
             <ul id="batch-items" role="list"></ul>
-            <button id="save-batch" class="primary" type="submit" form="batch-form" disabled>Save shifts</button>
+            <div class="actions batch-review-actions">
+              <button id="save-batch" class="primary" type="submit" form="batch-form" disabled>Save shifts</button>
+              <button id="delete-bulk" type="button" hidden disabled>Delete selected shifts</button>
+            </div>
           </section>
         </section>
 

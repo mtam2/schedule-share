@@ -288,7 +288,7 @@ input[type="time"] { padding-inline: .4rem; }
 .time-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .checkbox { display: flex; align-items: center; gap: .45rem; min-height: 2.75rem; cursor: pointer; }
 .checkbox input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: 0; accent-color: var(--primary); }
-#save-batch { margin-top: .5rem; }
+.batch-review-actions { margin-top: .5rem; }
 
 .warning, .error {
   padding: .55rem .75rem;
