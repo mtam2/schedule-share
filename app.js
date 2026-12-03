@@ -696,19 +696,20 @@ function startApp() {
       const button = element("button", "day");
       button.type = "button";
       button.dataset.date = date;
-      if (!batch || (bulk && shifts.length)) button.setAttribute("aria-haspopup", "dialog");
+      if (!batch || (bulk && shifts.length > 1)) button.setAttribute("aria-haspopup", "dialog");
       const picked = bulk ? shifts.filter(shift => bulk.has(shift.id)).length : 0;
-      const pressed = batch ? batch.dates?.has(date) : date === selectedDate;
-      if (!bulk) button.setAttribute("aria-pressed", String(pressed));
+      const pressed = bulk ? picked > 0 : batch ? batch.dates.has(date) : date === selectedDate;
+      if (!bulk || shifts.length === 1) button.setAttribute("aria-pressed", String(pressed));
       if (bulk && shifts.length === 0) button.setAttribute("aria-disabled", "true");
       if (batch) button.tabIndex = date === viewDate ? 0 : -1;
       if (date === today) button.setAttribute("aria-current", "date");
       const dayJobs = [...new Set(shifts.map(shift => jobsById.get(shift.jobId)))];
       const names = dayJobs.length ? `: ${dayJobs.map(({ job, number }) => `${number} ${job.name}`).join(", ")}` : "";
-      button.setAttribute("aria-label", formatDay(date) + names + (picked ? `, ${picked} selected` : ""));
+      const selection = picked && shifts.length > 1 ? `, ${picked} selected` : "";
+      button.setAttribute("aria-label", formatDay(date) + names + selection);
       const dayLabel = element("span", "day-label");
       dayLabel.append(element("span", "day-number", String(Number(date.slice(8)))));
-      if (batch && (pressed || picked)) {
+      if (batch && pressed) {
         const check = element("span", "day-check", "✓");
         check.setAttribute("aria-hidden", "true");
         dayLabel.append(check);
@@ -882,9 +883,22 @@ function startApp() {
     shiftPicker.showModal();
   }
 
-  function openBulkPicker(date) {
-    const jobsById = calendarJobsById(schedule.jobs);
+  function selectBulkDay(date) {
     const shifts = agendaEntries(schedule.shifts, date).filter(entry => !entry.continued);
+    if (shifts.length === 0) return;
+    if (shifts.length === 1) {
+      const { id } = shifts[0].shift;
+      if (!batch.shiftIds.delete(id)) batch.shiftIds.add(id);
+      setFormError(bulkError);
+      selectDay(date, true);
+      return;
+    }
+    batch.focusDate = date;
+    openBulkPicker(date, shifts);
+  }
+
+  function openBulkPicker(date, shifts) {
+    const jobsById = calendarJobsById(schedule.jobs);
     byId("bulk-picker-date").textContent = formatDay(date);
     byId("bulk-choices").replaceChildren(...shifts.map(({ shift }) => {
       const item = element("li");
@@ -1028,10 +1042,7 @@ function startApp() {
     if (!day) return;
     const { date } = day.dataset;
     if (batch?.shiftIds) {
-      if (day.getAttribute("aria-disabled") !== "true") {
-        batch.focusDate = date;
-        openBulkPicker(date);
-      }
+      selectBulkDay(date);
       return;
     }
     if (batch && !batch.dates.delete(date)) batch.dates.add(date);
